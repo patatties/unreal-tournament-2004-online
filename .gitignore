@@ -1,0 +1,48 @@
+# Nooit vanilla-content of gebouwde/originele packages committen
+*.u
+*.ut2
+*.utx
+*.usx
+*.uax
+*.ukx
+*.upx
+*.ogg
+*.uz2
+*.ka
+*.dll
+*.exe
+*.iso
+
+# Vanilla-mappen
+/Animations/
+/Benchmark/
+/ForceFeedback/
+/Help/
+/KarmaData/
+/Manual/
+/Maps/
+/Music/
+/Prefabs/
+/Sounds/
+/Speech/
+/StaticMeshes/
+/Textures/
+/Web/
+/Cache/
+/Saves/
+/ScreenShots/
+/Demos/
+
+# System: ini's, logs en caches van een install
+System/*.ini
+System/*.log
+System/*.ucl
+System/*.md5
+System/*.dat
+**/cdkey
+*.log
+
+# Build- en tijdelijke bestanden
+/build/
+/dist/
+*.tmp
