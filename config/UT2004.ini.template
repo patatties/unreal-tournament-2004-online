@@ -1,0 +1,28 @@
+; UT2004 Online - fase 1 (resolutie en framerate)
+; Overrides voor UT2004.ini (systeem-ini). Dit is GEEN volledige ini:
+; voeg deze sleutels samen met Default.ini van de game (OldUnreal patch 3374).
+; Uitleg per sleutel: config\README.md
+
+[Engine.Engine]
+RenderDevice=D3D11Drv.D3D11RenderDevice
+
+[Engine.GameEngine]
+MainMenuClass=GUI2K4.UT2K4MainMenuWS
+
+[WinDrv.WindowsClient]
+MaxMenuFrameRate=144
+MaxOfflineFrameRate=240
+MaxOnlineFrameRate=250
+FullscreenViewportX=1920
+FullscreenViewportY=1080
+WindowedViewportX=1600
+WindowedViewportY=900
+
+[D3D11Drv.D3D11RenderDevice]
+ScalingMode=AspectRatio
+UseVSync=False
+DesiredRefreshRate=0
+
+[IpDrv.TcpNetDriver]
+MaxClientRate=100000
+MaxInternetClientRate=100000
