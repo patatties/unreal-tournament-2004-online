@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Integratiehulp fase 6: twee sidecars op een nep-Steamnetwerk (FakeSteamNetwork), zodat twee echte
+       game-instanties via client-relay -> nep-transport -> host-relay kunnen verbinden. Raakt Steam nooit aan. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Launcher\UT2004Online.csproj" />
+  </ItemGroup>
+</Project>

@@ -18,6 +18,8 @@ Gebruik: `UT2004Online.exe [opties] [-- extra game-argumenten]`
 | `--test` | Windowed, `-nosound`, game start geminimaliseerd zonder focus te stelen. |
 | `--windowed` | Start in een venster. |
 | `--dry-run` | Toon de commandoregel en stop zonder de game te starten. |
+| `--no-steam` | Geen Steam (ook via `UT2004ONLINE_STEAM=off`). LAN en internet werken gewoon. |
+| `--steam-check` | Controleer `steam_api64.dll` (exports). Initialiseert Steam alleen als de Steam-client al draait; start Steam nooit zelf. |
 | `--version` | Toon het versienummer (`vX.Y.Z-dev+hash` bij niet-release builds). |
 
 De game krijgt `-ini=`, `-userini=` en `-log=` naar de state-map. Bij de eerste start worden `UT2004.ini` en `User.ini` uit
@@ -34,6 +36,22 @@ powershell -ExecutionPolicy Bypass -File tools\publish.ps1 [-Release]
 powershell -ExecutionPolicy Bypass -File tools\integration-test.ps1
 ```
 (`UT2004ONLINE_API_BASE` overschrijft de API-URL; alleen voor tests.)
+
+## Steam-multiplayer (fase 6)
+
+Via Steam (Spacewar, AppID 480) hosten en joinen zonder open poorten. In het hoofdmenu staan rechtsboven de knoppen
+**Steam: Host**, **Steam: Lobbies** en **Uitnodigen**. De lobbybrowser toont host, map, speltype, spelers en versie.
+Lobbies van een andere modversie staan er grijs in en zijn niet te joinen.
+
+- De launcher draait een Steam-sidecar in zijn eigen proces. Het gameverkeer loopt via Steam Networking
+  (unreliable, no-delay) naar een lokale UDP-relay op `127.0.0.1`. Protocol: [docs/sidecar-protocol.md](docs/sidecar-protocol.md).
+- AppID 480 wordt alleen tijdens het initialiseren via de omgeving (`SteamAppId`) gezet. Er wordt geen `steam_appid.txt` naast de exe geschreven.
+- Draait de Steam-client niet, dan start de launcher hem niet. De game toont dan "Steam niet actief"; LAN en internet werken gewoon.
+- `steam_api64.dll` (Valve, gesigneerd) zit niet in git. `tools\fetch-steam-api.ps1` haalt hem op uit de vastgepinde
+  Steamworks.NET-release (SHA-256 en Authenticode gecontroleerd). `tools\publish.ps1` doet dat automatisch.
+- Test-hulpmiddelen:
+  - `UT2004ONLINE_STEAM_FAKE=1` geeft nep-Steam met demo-lobbies;
+  - `tests\RelayHarness` verbindt twee echte game-instanties via een nep-Steamnetwerk.
 
 ## Release-indeling (v0.1.0)
 

@@ -5,6 +5,8 @@
 // widescreen-hoofdmenu van OldUnreal 3374 (GUI2K4.UT2K4MainMenuWS) en voegt
 // alleen een klein versielabel rechtsonder toe (AGENTS.md 5.3).
 //
+// Fase 6: rechtsboven een Steam-paneel (UT2004OnlineSteamMenuPanel).
+//
 // Alleen client-side GUI: deze package hoort NIET in ServerPackages.
 // ============================================================================
 class UT2004OnlineMainMenu extends UT2K4MainMenuWS
@@ -16,7 +18,12 @@ class UT2004OnlineMainMenu extends UT2K4MainMenuWS
 // Leeg = de versie die bij het bouwen in de package is gezet.
 var config string VersionOverride;
 
+// Testhook: Steam-pagina direct openen (alleen voor screenshots zonder invoer).
+var config bool AutoOpenSteamPage;
+
 var automated GUILabel l_ModVersion;
+// Steam: Host / Steam: Lobbies / Uitnodigen + status (fase 6).
+var automated UT2004OnlineSteamMenuPanel p_Steam;
 
 function InitComponent(GUIController MyController, GUIComponent MyOwner)
 {
@@ -54,4 +61,15 @@ defaultproperties
 		bBoundToParent=True
 	End Object
 	l_ModVersion=GUILabel'ModVersionLabel'
+
+	Begin Object Class=UT2004OnlineSteamMenuPanel Name=SteamPanel
+		WinLeft=0.760000
+		WinTop=0.012000
+		WinWidth=0.230000
+		WinHeight=0.190000
+		RenderWeight=0.900000
+		bBoundToParent=True
+		bScaleToParent=True
+	End Object
+	p_Steam=UT2004OnlineSteamMenuPanel'SteamPanel'
 }
