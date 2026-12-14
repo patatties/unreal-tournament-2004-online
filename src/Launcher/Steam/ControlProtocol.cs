@@ -16,6 +16,8 @@ public static class ControlProtocol
     /// <summary>UnrealScript-strings en TcpLink-buffers: regels kort houden.</summary>
     public const int MaxLine = 1000;
     public const int MaxValue = 64;
+    /// <summary>Meldingen (msg, reason) mogen langer zijn: Nederlandse foutteksten passen niet in 64 tekens.</summary>
+    public const int MaxText = 240;
 
     public static string Escape(string? s, int max = MaxValue)
     {
@@ -65,7 +67,7 @@ public static class ControlProtocol
                 IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
                 _ => v.ToString() ?? "",
             };
-            sb.Append(' ').Append(k).Append('=').Append(Escape(val));
+            sb.Append(' ').Append(k).Append('=').Append(Escape(val, k is "msg" or "reason" ? MaxText : MaxValue));
         }
         var line = sb.ToString();
         return line.Length > MaxLine ? line[..MaxLine] : line;

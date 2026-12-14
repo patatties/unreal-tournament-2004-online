@@ -9,6 +9,19 @@ using Xunit;
 
 public class ControlProtocolTests
 {
+    [Fact]
+    public void ErrorMessageIsNotTruncated()
+    {
+        // Live-test 14-12: de versie-mismatchmelding werd op 64 tekens afgekapt.
+        var msg = LobbyMeta.IncompatibleMessage("0.0.9", "0+3369");
+        Assert.True(msg.Length > 64);
+        var m = ControlProtocol.Parse(ControlProtocol.Format("ERROR", ("code", "incompatible"), ("msg", msg)))!;
+        Assert.Equal(msg, m.Get("msg"));
+        // gewone waarden blijven begrensd
+        var m2 = ControlProtocol.Parse(ControlProtocol.Format("LOBBY", ("name", new string('x', 100))))!;
+        Assert.Equal(ControlProtocol.MaxValue, m2.Get("name").Length);
+    }
+
     [Theory]
     [InlineData("DM-Rankin")]
     [InlineData("Bob's Server = 100% fun")]

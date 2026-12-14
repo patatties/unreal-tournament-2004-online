@@ -135,6 +135,7 @@ public sealed unsafe class SteamworksBackend : ISteamBackend, IPeerTransport
         SteamNative.CallbackMsg msg;
         while (_n.ManualDispatch_GetNextCallback(_pipe, &msg) != 0)
         {
+            if (Trace) TraceCallback("callback", msg.Callback, msg.Param, msg.ParamSize);
             try { Dispatch(msg); }
             catch (Exception e) { _log.Warn($"Steam-callback {msg.Callback}: {e.Message}"); }
             finally { _n.ManualDispatch_FreeLastCallback(_pipe); }
@@ -155,7 +156,11 @@ public sealed unsafe class SteamworksBackend : ISteamBackend, IPeerTransport
                 var buf = new byte[Math.Max(size, 1)];
                 byte failed = 0;
                 byte ok;
-                fixed (byte* b = buf) ok = _n.ManualDispatch_GetAPICallResult(_pipe, call, b, size, cb, &failed);
+                fixed (byte* b = buf)
+                {
+                    ok = _n.ManualDispatch_GetAPICallResult(_pipe, call, b, size, cb, &failed);
+                    if (Trace) TraceCallback($"call-result ok={ok} failed={failed}", cb, b, size);
+                }
                 handler(ok != 0 && failed == 0 ? buf : null, failed != 0);
                 break;
             }
@@ -186,6 +191,32 @@ public sealed unsafe class SteamworksBackend : ISteamBackend, IPeerTransport
                 _log.Info("Steam-P2P: sessie mislukt (peer weg of SDR-probleem).");
                 break;
         }
+    }
+
+    /// <summary>UT2004ONLINE_STEAM_TRACE=1: elke callback met grootte en ruwe bytes loggen (controle van de struct-layouts).</summary>
+    public static bool Trace { get; set; } = Environment.GetEnvironmentVariable("UT2004ONLINE_STEAM_TRACE") == "1";
+
+    /// <summary>Verwachte groottes (SDK 1.65, x64, pack 8) van de callbacks die we lezen.</summary>
+    internal static readonly Dictionary<int, (string Name, int Size)> KnownCallbacks = new()
+    {
+        [SteamNative.CB_SteamAPICallCompleted] = ("SteamAPICallCompleted_t", 16),
+        [SteamNative.CB_GameLobbyJoinRequested] = ("GameLobbyJoinRequested_t", 16),
+        [SteamNative.CB_GameRichPresenceJoinRequested] = ("GameRichPresenceJoinRequested_t", 264),
+        [SteamNative.CB_LobbyInvite] = ("LobbyInvite_t", 24),
+        [SteamNative.CB_LobbyEnter] = ("LobbyEnter_t", 24),
+        [505] = ("LobbyDataUpdate_t", 24),
+        [SteamNative.CB_LobbyChatUpdate] = ("LobbyChatUpdate_t", 32),
+        [SteamNative.CB_LobbyMatchList] = ("LobbyMatchList_t", 4),
+        [SteamNative.CB_LobbyCreated] = ("LobbyCreated_t", 16),
+        [SteamNative.CB_NetMessagesSessionRequest] = ("SteamNetworkingMessagesSessionRequest_t", 136),
+    };
+
+    private void TraceCallback(string kind, int id, byte* p, int size)
+    {
+        var known = KnownCallbacks.TryGetValue(id, out var k);
+        var hex = p == null ? "" : Convert.ToHexString(new ReadOnlySpan<byte>(p, Math.Min(size, 48)));
+        var check = known ? (k.Size == size ? $"{k.Name} grootte OK" : $"{k.Name} GROOTTE AFWIJKEND (verwacht {k.Size})") : "niet gebruikt";
+        _log.Info($"[steam-trace] {kind} id={id} size={size} ({check}) bytes={hex}");
     }
 
     /// <summary>"+connect_lobby 1234" of "connect_lobby 1234".</summary>

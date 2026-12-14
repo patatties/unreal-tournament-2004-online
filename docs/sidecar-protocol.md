@@ -117,3 +117,13 @@ AppID 480 wordt door veel games gedeeld. Daarom gebruiken we vaste keys en filte
 | `UT2004ONLINE_STEAM_FAKE=1` | Nep-Steam met demo-lobbies, één daarvan met een andere versie (alleen voor tests en screenshots) |
 
 `tests\RelayHarness` laat twee sidecars op een nep-Steamnetwerk met elkaar praten. Zo kunnen twee echte game-instanties via client-relay → nep-transport → host-relay met elkaar verbinden.
+
+## Testen met echte Steam (alleen met akkoord van de accounteigenaar)
+
+- `RelayHarness --live-lobby-test [--hold <s>] --dll-dir <map met steam_api64.dll>` test met één account:
+  - lobby maken met metadata;
+  - de lobby terugvinden met en zonder het proto-filter;
+  - een lobby met een ander protocol: die is incompatibel en `JOIN` wordt geweigerd;
+  - opruimen en `SteamAPI_Shutdown`.
+- De test start Steam nooit zelf, stuurt geen uitnodigingen en opent de overlay niet.
+- `UT2004ONLINE_STEAM_TRACE=1` logt elke Steam-callback en elk call-result met grootte en ruwe bytes. Callbacks die we lezen, worden vergeleken met de verwachte grootte uit SDK 1.65.

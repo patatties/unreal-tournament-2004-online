@@ -9,6 +9,12 @@ using System.Text;
 using UT2004Online;
 using UT2004Online.Steam;
 
+if (args.Contains("--live-lobby-test"))
+{
+    string Arg(string k, string d) { var i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
+    return LiveLobbyTest.Run(Arg("--dll-dir", AppContext.BaseDirectory), int.Parse(Arg("--hold", "0")), args.Contains("--ready-file") ? Arg("--ready-file", "") : null);
+}
+
 int gamePort = 7777, seconds = 120; string? portFile = null; double drop = 0;
 for (int i = 0; i < args.Length; i++)
 {
