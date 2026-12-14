@@ -1,14 +1,21 @@
 # UT2004Online (UnrealScript-package)
 
-Client-side GUI-package van de UT2004 Online-mod. Op dit moment bevat hij één ding:
-een hoofdmenu dat klein het modversienummer toont, rechtsonder in de stijl van het
-originele menu (bv. `mod v0.1.0-dev+d64b56a`).
+Client-side GUI-package van de UT2004 Online-mod. Hij bevat twee dingen:
+
+- een hoofdmenu dat klein het modversienummer toont, rechtsonder in de stijl van het
+  originele menu (bv. `mod v0.1.0-dev+d64b56a`);
+- de Steam-UI (fase 6). Die praat met de Steam-sidecar van de launcher; zie `docs/sidecar-protocol.md`.
 
 ## Klassen
 
 | Klasse | Wat |
 |---|---|
 | `UT2004OnlineMainMenu` | Subklasse van `GUI2K4.UT2K4MainMenuWS` (het widescreen-hoofdmenu van OldUnreal 3374). Identiek gedrag, plus een `GUILabel` rechtsonder (`UT2SmallFont`, goudkleurig, half transparant). |
+| `UT2004OnlineSteamMenuPanel` | Paneel rechtsboven in het hoofdmenu: status plus de knoppen "Steam: Host", "Steam: Lobbies" en "Uitnodigen" (stijl `FooterButton`). Zonder Steam zijn de knoppen uitgeschakeld en staat er "Steam niet actief". |
+| `UT2004OnlineSteamPage` | Lobbybrowser (`LargeWindow`) met de knoppen Vernieuwen, Join, Host (openbaar/vrienden), Verlaten, een vriendenlijst met Uitnodigen, en de knop "Uitnodiging aannemen". |
+| `UT2004OnlineLobbyList` | `GUIMultiColumnList` met de kolommen Host, Map, Speltype, Spelers en Versie. Een andere versie staat er grijs in met "(andere versie)". |
+| `UT2004OnlineSteamInteraction` | Lokale `Interaction` die levelwissels overleeft. Houdt de Steam-toestand bij, start de verbinding en reist bij `JOINED` naar `127.0.0.1:<relaypoort>`. Een host meldt zijn listen server elke 5 s (`SERVER`). |
+| `UT2004OnlineSteamLink` | `TcpLink` naar de sidecar op `127.0.0.1` (`SidecarPort`/`SidecarToken` in de user-ini, gezet door de launcher). |
 | `UT2004OnlineVersion` | Bevat de versietekst. De ingecheckte waarde (`mod v0.1.0-dev`) is alleen een terugval; `tools\build-uscript.ps1` zet bij het bouwen de echte versie. |
 
 Vereist OldUnreal-patch 3374 (daar zit `UT2K4MainMenuWS` in).
@@ -57,6 +64,11 @@ VersionOverride=mod v0.1.0
 Leeg of afwezig = de versie uit de build. Het bestand `cache\modversion.txt` van de launcher wordt
 niet gelezen: UnrealScript kan geen willekeurige tekstbestanden lezen, de ini is de nette weg.
 
+### Testhook
+
+`[UT2004Online.UT2004OnlineMainMenu] AutoOpenSteamPage=True` opent de Steam-pagina direct na het hoofdmenu. Dit is alleen voor
+screenshots in geautomatiseerde tests, zonder invoer. Standaard staat de hook uit.
+
 ## Netwerkveiligheid
 
 - Deze package is **alleen client-side GUI**. Voeg hem **nooit** toe aan
@@ -64,3 +76,5 @@ niet gelezen: UnrealScript kan geen willekeurige tekstbestanden lezen, de ini is
   clients zonder de mod niet meer kunnen joinen.
 - Menu's worden niet gerepliceerd; spelen op servers zonder deze mod werkt gewoon.
   Er zijn geen gameplay-klassen, mutators of replicatie in deze package.
+- De Steam-UI praat alleen met `127.0.0.1` (de sidecar). Het gameverkeer via Steam is gewone UT2004-netcode
+  over een lokale UDP-relay; de server ziet een gewone client.

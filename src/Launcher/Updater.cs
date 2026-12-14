@@ -132,8 +132,39 @@ public sealed class Updater
             if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) { Directory.CreateDirectory(target); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             if (skipPath != null && target.Equals(Path.GetFullPath(skipPath), StringComparison.OrdinalIgnoreCase)) continue;
-            e.ExtractToFile(target, true);
+            ExtractEntry(e, target);
         }
+    }
+
+    /// <summary>
+    /// Pakt een bestand uit. Is het doelbestand in gebruik (bv. steam_api64.dll geladen door een lopende launcher: niet te
+    /// overschrijven) dan: identiek = overslaan; anders het bestaande hernoemen naar .old (mag bij een geladen dll) en het nieuwe
+    /// ernaast zetten. De .old wordt bij de volgende start opgeruimd (CleanOld).
+    /// </summary>
+    internal static void ExtractEntry(ZipArchiveEntry e, string target)
+    {
+        try { e.ExtractToFile(target, true); }
+        catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) && File.Exists(target))
+        {
+            if (SameContent(e, target)) return;
+            var old = target + ".old";
+            if (File.Exists(old)) File.Delete(old);
+            File.Move(target, old);
+            try { e.ExtractToFile(target, false); }
+            catch { File.Move(old, target, true); throw; }
+        }
+    }
+
+    private static bool SameContent(ZipArchiveEntry e, string path)
+    {
+        try
+        {
+            using var s = e.Open();
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (f.Length != e.Length) return false;
+            return System.Security.Cryptography.SHA256.HashData(s).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(f));
+        }
+        catch { return false; }
     }
 
     public static bool IsWritable(string dir)

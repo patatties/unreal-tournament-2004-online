@@ -3,7 +3,7 @@ namespace UT2004Online;
 public sealed class Options
 {
     public string? GameDir, GameExe, ModDir, StateDir;
-    public bool Test, Windowed, DryRun, NoUpdate, ShowVersion, Help;
+    public bool Test, Windowed, DryRun, NoUpdate, NoSteam, SteamCheck, ShowVersion, Help;
     public List<string> PassThrough { get; } = new();
 
     public static Options Parse(string[] args)
@@ -28,6 +28,8 @@ public sealed class Options
                 case "--windowed": o.Windowed = true; break;
                 case "--dry-run": o.DryRun = true; break;
                 case "--no-update": o.NoUpdate = true; break;
+                case "--no-steam": o.NoSteam = true; break;
+                case "--steam-check": o.SteamCheck = true; break;
                 case "--version": o.ShowVersion = true; break;
                 case "--help": case "-h": case "-?": o.Help = true; break;
                 default: o.PassThrough.Add(a); break; // onbekend: doorgeven aan de game

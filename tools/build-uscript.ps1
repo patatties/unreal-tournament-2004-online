@@ -23,7 +23,7 @@
     Bouwmap (kopie van System + bronnen). Standaard: <OutDir>\stage.
 .PARAMETER Version
     Basisversie (semver) voor dev-builds. Standaard: versie uit twofly.json in de repo-root,
-    anders 0.1.0.
+    anders 0.2.0.
 
 .EXAMPLE
     .\tools\build-uscript.ps1 -GameDir C:\Games\UT2004 -OutDir C:\build\fase-3
@@ -57,7 +57,7 @@ $StageSys = Join-Path $StageDir 'System'
 
 # --- Versie bepalen ---------------------------------------------------------
 if (-not $Version) {
-    $Version = '0.1.0'
+    $Version = '0.2.0'
     $tf = Join-Path $RepoRoot 'twofly.json'
     if (Test-Path $tf) {
         try { $v = (Get-Content $tf -Raw | ConvertFrom-Json).version; if ($v) { $Version = $v } } catch { }

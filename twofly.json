@@ -2,7 +2,7 @@
   "id": "unreal-tournament-2004",
   "title": "Unreal Tournament 2004",
   "type": "mod",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "requires_vanilla": {
     "files": ["System/UT2004.exe", "System/Core.u", "System/Engine.u", "Maps/DM-Rankin.ut2"],
     "sha256": {
@@ -16,5 +16,5 @@
   "entry": "launcher/UT2004Online.exe",
   "update": { "provider": "github-releases", "repo": "patatties/unreal-tournament-2004-online" },
   "save_dir": "%DOCUMENTS%\\My Games\\Unreal Tournament 2004",
-  "multiplayer": { "lan": true, "steam": false, "steam_app_id": 480 }
+  "multiplayer": { "lan": true, "steam": true, "steam_app_id": 480 }
 }

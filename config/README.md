@@ -105,3 +105,28 @@ Dit vraagt later een redirect-hook of VFS-laag.
 - `StartupFullscreen`: de keuze windowed/volledig scherm laten we aan de speler en het menu (wordt onthouden in de ini). De launcher zet `-windowed` alleen in testmodus.
 - `CaptureMouse=False`: alleen voor tests. Voor gewoon spelen moet de muis wel gevangen worden.
 - HUD-schaal (`[Engine.HUD] HudScale`, `HudCanvasScale`): standaard 1.0 bleef in alle geteste resoluties leesbaar.
+
+## Master servers en LAN (fase 6a)
+
+`[IpDrv.MasterServerLink]` in `UT2004.ini.template`:
+
+| Sleutel | Waarde | Waarom |
+|---|---|---|
+| `MasterServerList` (5x) | `ut2004master.333networks.com`, `ut2004master.errorist.eu`, `ut2004master.gonespy.com`, `master.frag-net.com`, `master.noccer.de`, alle `Port=28902,Group=1` | De master servers van Epic zijn sinds 24-01-2023 offline; dit zijn de community-masters. Een herhaalde sleutel vervangt de hele lijst (zie template-syntax). |
+| `LANPort` / `LANServerPort` | `11777` / `10777` | Vanilla-waarden, hier vastgezet. LAN-zoekopdrachten gaan als UDP-broadcast naar 10777; antwoorden komen terug op 11777. |
+
+- **`Group`:** per groep spreekt de game **één willekeurige** master aan (loadbalancing en uitwijken als er één weg is); `Group=0` betekent "altijd aanspreken". Alle vijf in groep 1 komt overeen met de 3374-standaard. Alle servers staan op alle masters (333networks synchroniseert), dus één master is genoeg voor een volledige lijst.
+- **Niet opgenomen:** `utmaster.openspy.net` (in 3374 `Default.ini` als `Group=2`): de DNS-naam bestaat niet meer (gemeten 14-12-2026, ook via 1.1.1.1), het zou elke keer een time-out geven.
+- Gemeten op 14-12-2026: alle vijf bereikbaar (DNS + TCP 28902), alle vijf leveren de serverlijst (547-627 servers, `RI_Success`) en de MOTD. Zie `work\notes\fase-6-lan.md` (alleen lokaal).
+- **CD-key:** de master servers vragen een challenge; met de automatische key van 3374 (zie `vragen-voor-peter.md`) wordt de client geaccepteerd (geen `RI_AuthenticationFailed`/`RI_BadClient`), de Internet-tab van de browser gaat open en de lijst komt binnen.
+- **LAN:** werkt zonder Steam en zonder master server (broadcast, UDP 10777/11777, spelpoort 7777, query-poort 7778). Twee instanties op één pc delen die vaste poorten; zie de notities voor de gevolgen.
+
+## Netsnelheid (zie ook fase 1)
+
+| Bestand | Sleutel | Waarde | Waarom |
+|---|---|---|---|
+| `UT2004.ini.template` | `[IpDrv.TcpNetDriver] MaxClientRate` / `MaxInternetClientRate` | `100000` / `100000` | Serverkant: maximale bytes/s per client (Default.ini 100000, vanilla 10000-25000 is te krap). |
+| `User.ini.template` | `[Engine.Player] ConfiguredInternetSpeed` / `ConfiguredLanSpeed` | `50000` / `100000` | Clientkant. De vanilla-standaard 9636 is een inbelverbinding en laat de browser vragen of je je netsnelheid wilt instellen. |
+| | `[Engine.PlayerController] bDynamicNetSpeed` | `True` | De client past zijn snelheid aan bij de verbinding. |
+
+De tickrates van de server (`NetServerMaxTickRate=20`, `LanServerMaxTickRate=35`) zijn de 3374-standaard en blijven ongemoeid.

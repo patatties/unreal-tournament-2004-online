@@ -28,3 +28,15 @@ UseShaderCache=False
 [IpDrv.TcpNetDriver]
 MaxClientRate=100000
 MaxInternetClientRate=100000
+
+; fase 6a: community-masters (Epic's masters zijn sinds 24-01-2023 offline).
+; Herhaalde sleutel = de hele lijst wordt vervangen (zie README). Group = failover-groep.
+; utmaster.openspy.net (Group=2) staat bewust niet in de lijst: de DNS-naam bestaat niet meer (gemeten 14-12-2026).
+[IpDrv.MasterServerLink]
+LANPort=11777
+LANServerPort=10777
+MasterServerList=(Address="ut2004master.333networks.com",Port=28902,Group=1)
+MasterServerList=(Address="ut2004master.errorist.eu",Port=28902,Group=1)
+MasterServerList=(Address="ut2004master.gonespy.com",Port=28902,Group=1)
+MasterServerList=(Address="master.frag-net.com",Port=28902,Group=1)
+MasterServerList=(Address="master.noccer.de",Port=28902,Group=1)

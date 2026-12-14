@@ -11,6 +11,8 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="*" />
   </ItemGroup>
   <ItemGroup>
+    <!-- steam_api64.dll (tools\fetch-steam-api.ps1) alleen voor de export-test; nooit in git -->
+    <None Include="..\..\build\steam\steam_api64.dll" Condition="Exists('..\..\build\steam\steam_api64.dll')" CopyToOutputDirectory="PreserveNewest" Link="steam_api64.dll" />
     <ProjectReference Include="..\..\src\Launcher\UT2004Online.csproj" />
   </ItemGroup>
 </Project>
