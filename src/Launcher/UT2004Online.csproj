@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>UT2004Online</RootNamespace>
+    <AssemblyName>UT2004Online</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon></ApplicationIcon>
+    <!-- Versie: semver hier; build voegt git-hash toe. Release-build: -p:ReleaseBuild=true -->
+    <Version>0.1.0</Version>
+    <GitHash Condition="'$(GitHash)' == ''">unknown</GitHash>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion Condition="'$(ReleaseBuild)' == 'true'">$(Version)</InformationalVersion>
+    <InformationalVersion Condition="'$(ReleaseBuild)' != 'true'">$(Version)-dev+$(GitHash)</InformationalVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+</Project>

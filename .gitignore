@@ -46,3 +46,8 @@ System/*.dat
 /build/
 /dist/
 *.tmp
+
+# .NET
+bin/
+obj/
+*.old
