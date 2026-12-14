@@ -1,0 +1,17 @@
+; UT2004 Online - fase 1 (resolutie en framerate)
+; Overrides voor User.ini. Dit is GEEN volledige ini:
+; voeg deze sleutels samen met DefUser.ini van de game (OldUnreal patch 3374).
+; Uitleg per sleutel: config\README.md
+
+[Engine.PlayerController]
+HorizPlusFOVScale=1.000000
+DesiredFOV=90.000000
+DefaultFOV=90.000000
+bDynamicNetSpeed=True
+
+[Engine.Player]
+ConfiguredInternetSpeed=50000
+ConfiguredLanSpeed=100000
+
+[GUI2K4.UT2k4MainMenuWS]
+ForceMainMenuClass=GUI2K4.UT2K4MainMenuWS
