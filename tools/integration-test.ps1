@@ -1,8 +1,10 @@
 # Lokale integratietest: gepubliceerde exe tegen een nep-release-server (HttpListener op localhost).
 # Start de echte game NIET (alleen --dry-run); gebruikt geen echte game- of vanilla-bestanden.
-param([string]$Exe = "C:\DEV\GamesDev\unreal-tournament-2004\work\build\fase-4\publish\UT2004Online.exe",
-      [string]$Work = "C:\DEV\GamesDev\unreal-tournament-2004\work\build\fase-4\integration")
+param([string]$Exe = "C:\DEV\GamesDev\unreal-tournament-2004\work\build\release-0.2.0\launcher-publish\UT2004Online.exe",
+      [string]$Work = "C:\DEV\GamesDev\unreal-tournament-2004\work\build\release-0.2.0\integration")
 $ErrorActionPreference = "Continue"
+$expVer = (Get-Content (Join-Path $PSScriptRoot "..\twofly.json") -Raw | ConvertFrom-Json).version   # verwachte launcher-versie = twofly.json
+$expRe = [regex]::Escape($expVer)
 $script:fail = 0
 function Check($ok, $msg) { if ($ok) { Write-Host "PASS  $msg" } else { Write-Host "FAIL  $msg"; $script:fail++ } }
 function Sha($b) { ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))).Replace('-', '').ToLower() }
@@ -73,11 +75,11 @@ try {
   Check ($out -match "__COMPAT_LAYER=.*HighDpiAware") "1: __COMPAT_LAYER bevat HighDpiAware"
   Check ((Get-Content "$r\state\config\UT2004.ini" -Raw) -match [regex]::Escape("SavePath=$r\state\saves")) "1: UT2004.ini uit Default.ini met SavePath in state"
   Check ((Get-Content "$r\state\config\User.ini" -Raw) -match "ShotMask=.*screenshots\\Shot%c") "1: User.ini met ShotMask naar state"
-  Check ($out -match "versie: 0\.1\.0(-dev\+[0-9a-f]+)?\r?$" -or $out -match "versie: 0\.1\.0-dev\+[0-9a-f]+" -or $out -match "versie: 0\.1\.0\b") "1: versie 0.1.0 (release) of 0.1.0-dev+hash"
+  Check ($out -match "versie: $expRe(-dev\+[0-9a-f]+)?\r?$" -or $out -match "versie: $expRe\b") "1: versie $expVer (release) of $expVer-dev+hash"
   Check (Test-Path "$r\state\cache\modversion.txt") "1: modversion.txt geschreven"
   Check (Test-Path "$r\state\logs\launcher.log") "1: launcher.log in state"
   Check (-not (Test-Path "$r\mod\launcher\UT2004Online.exe.old")) "1: geen .old"
-  & $Exe --version | ForEach-Object { Check ($_ -match "^UT2004Online v0\.1\.0") "1: --version: $_" }
+  & $Exe --version | ForEach-Object { Check ($_ -match "^UT2004Online v$expRe") "1: --version: $_" }
 
   # 2. update tegen fake server
   $env:UT2004ONLINE_API_BASE = $base

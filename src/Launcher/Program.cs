@@ -105,6 +105,8 @@ public static class Program
         var userIni = Path.Combine(state.Config, "User.ini");
         using var sidecar = Steam.SteamSetup.Start(o, exeDir, VersionString, log);
         Steam.SteamSetup.WriteLinkConfig(userIni, sidecar?.Port ?? 0, sidecar?.Token ?? "", log);
+        // Eerste keer met Steam: spelersnaam = Steam-naam, maar alleen als de naam nog "Player" is.
+        if (sidecar is { Steam.IsAvailable: true }) PlayerName.ApplySteamName(userIni, sidecar.Steam.PersonaName, log);
 
         log.Info($"Start: {cmd}");
         try

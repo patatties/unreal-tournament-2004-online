@@ -14,7 +14,7 @@ class UT2004OnlineMainMenu extends UT2K4MainMenuWS
 
 // Optioneel: de launcher kan de getoonde versie overschrijven via de user-ini:
 //   [UT2004Online.UT2004OnlineMainMenu]
-//   VersionOverride=mod v0.1.0
+//   VersionOverride=mod v0.2.0
 // Leeg = de versie die bij het bouwen in de package is gezet.
 var config string VersionOverride;
 
