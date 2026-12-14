@@ -26,4 +26,8 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Launcher.Tests" />
+    <InternalsVisibleTo Include="RelayHarness" />
+  </ItemGroup>
 </Project>

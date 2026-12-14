@@ -22,6 +22,7 @@ public static class Program
 
         var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "UT2004Online.exe");
         var exeDir = Path.GetDirectoryName(exePath)!;
+        if (o.SteamCheck) return SteamCheck(exeDir, log);
         Updater.CleanOld(exeDir, log);
 
         var cfg = GameLocator.LoadConfig(state);
@@ -95,9 +96,15 @@ public static class Program
             Console.WriteLine($"[dry-run] mod: {effectiveMod}");
             Console.WriteLine($"[dry-run] cwd: {workDir}");
             Console.WriteLine($"[dry-run] env: __COMPAT_LAYER={compat}");
+            Console.WriteLine($"[dry-run] steam: {(o.NoSteam ? "uit (--no-steam)" : "sidecar start bij het spelen; " + (Steam.SteamworksBackend.IsSteamProcessRunning() ? "Steam draait" : "Steam niet actief"))}");
             Console.WriteLine($"[dry-run] cmd: {cmd}");
             return 0;
         }
+
+        // Steam-sidecar (fase 6): lobbies + relay, zolang de game draait. Zonder Steam: alleen "Steam niet actief" in de UI.
+        var userIni = Path.Combine(state.Config, "User.ini");
+        using var sidecar = Steam.SteamSetup.Start(o, exeDir, VersionString, log);
+        Steam.SteamSetup.WriteLinkConfig(userIni, sidecar?.Port ?? 0, sidecar?.Token ?? "", log);
 
         log.Info($"Start: {cmd}");
         try
@@ -109,6 +116,13 @@ public static class Program
             return code;
         }
         catch (Exception e) { log.Error($"Starten mislukt: {e.Message}"); return 3; }
+        finally
+        {
+            // Oude poort mag niet blijven staan (een later los gestarte game zou anders een vreemde poort proberen).
+            if (sidecar != null) Steam.SteamSetup.WriteLinkConfig(userIni, 0, "", log);
+            sidecar?.Dispose();       // eerst lobby verlaten en relays dicht ...
+            sidecar?.Steam.Dispose(); // ... dan SteamAPI_Shutdown
+        }
     }
 
     /// <summary>Geeft een exitcode terug als de launcher zichzelf vervangen en herstart heeft; anders null.</summary>
@@ -161,6 +175,24 @@ public static class Program
         return null;
     }
 
+    /// <summary>
+    /// --steam-check: laadt steam_api64.dll en controleert alle exports (NativeAOT-pad). Alleen als Steam al draait,
+    /// wordt Steam ook echt geïnitialiseerd (AppID 480) en weer afgesloten. Start Steam nooit.
+    /// </summary>
+    private static int SteamCheck(string exeDir, Log log)
+    {
+        var dll = Path.Combine(exeDir, Steam.SteamNative.DllName);
+        var n = Steam.SteamNative.TryLoad(dll, out var err);
+        Console.WriteLine(n != null ? $"steam_api64.dll: geladen, {Steam.SteamNative.RequiredExports.Length} exports aanwezig" : $"steam_api64.dll: {err}");
+        if (n == null) return 1;
+        bool running = Steam.SteamworksBackend.IsSteamProcessRunning();
+        Console.WriteLine($"Steam-client: {(running ? "draait" : "niet actief")}");
+        if (!running) return 0;
+        using var b = Steam.SteamworksBackend.Create(exeDir, log);
+        Console.WriteLine(b.IsAvailable ? $"Steam OK: {b.PersonaName} ({b.LocalSteamId}), AppID {Steam.LobbyMeta.SpacewarAppId}" : $"Steam: {b.UnavailableReason}");
+        return b.IsAvailable ? 0 : 1;
+    }
+
     private static void PrintHelp() => Console.WriteLine("""
         UT2004Online - launcher en updater voor de UT2004-mod
 
@@ -169,6 +201,8 @@ public static class Program
           --game-exe <pad>   exe-pad (absoluut, of relatief aan game-dir)
           --mod-dir <pad>    map van de mod (standaard: ouder van launcher\)
           --no-update        sla de update-controle over (ook UT2004ONLINE_NO_UPDATE=1)
+          --no-steam         geen Steam-sidecar (ook UT2004ONLINE_STEAM=off); LAN/internet werken gewoon
+          --steam-check      controleer steam_api64.dll (en Steam zelf, alleen als die al draait)
           --test             windowed, geen geluid, geen focus stelen, muis niet vangen
                              (eigen kopie config\UT2004.test.ini; de echte ini blijft zoals hij is)
           --windowed         start in een venster
