@@ -70,7 +70,7 @@ public class IniDocumentTests
         var d = IniDocument.Parse(Base);
         d.Save(p);
         Assert.NotEqual(0xFF, File.ReadAllBytes(p)[0]); // ANSI
-        Assert.Equal(Base.Replace("\n", "\r\n") + "\r\n", Encoding.Latin1.GetString(File.ReadAllBytes(p)).Replace("\r\r", "\r"));
+        Assert.Equal(Base.Replace("\r\n", "\n").Replace("\n", "\r\n") + "\r\n", Encoding.Latin1.GetString(File.ReadAllBytes(p)).Replace("\r\r", "\r"));
         d.Set("Core.System", "SavePath", @"C:\Users\Zoë\Документы\My Games\Unreal Tournament 2004\saves");
         d.Save(p);
         var b = File.ReadAllBytes(p);

@@ -34,3 +34,28 @@ powershell -ExecutionPolicy Bypass -File tools\publish.ps1 [-Release]
 powershell -ExecutionPolicy Bypass -File tools\integration-test.ps1
 ```
 (`UT2004ONLINE_API_BASE` overschrijft de API-URL; alleen voor tests.)
+
+## Release-indeling (v0.1.0)
+
+Assets van een GitHub-release: `unreal-tournament-2004-online-<versie>.zip`, `UT2004Online.exe` (los, voor zelf-update van de launcher), `twofly.json` en `checksums.txt` (SHA-256 per asset, formaat `<hash>  <bestand>`).
+
+De zip wordt uitgepakt in de **mod-map** (de map boven `launcher\`; in TwoFly-modus ook de spelmap):
+
+```
+launcher\UT2004Online.exe     (entry in twofly.json; bij zelf-update wordt de lopende exe overgeslagen en via het losse asset vervangen)
+System\UT2004Online.u         (UnrealScript-package met het versielabel in het hoofdmenu)
+config\UT2004.ini.template, config\User.ini.template, config\README.md
+twofly.json, README.md, LICENSE
+```
+
+De zip bevat nooit bestanden van de game of van OldUnreal.
+
+### `twofly.json`: `requires_vanilla`
+
+`files` zijn bestanden die in de spelmap moeten bestaan (pad met `/`). Bij `sha256` is de waarde per bestand een **lijst met geaccepteerde hashes** (een van de drie moet kloppen), omdat de exe per versie verschilt: retail 3186 (cd), Epic 3369 en OldUnreal 3374 RC3 64-bit. De mod is getest met 3374 (zie `config\README.md`).
+
+| Hash (SHA-256 van `System\UT2004.exe`) | Versie |
+|---|---|
+| `d92e0ba9...075c` | retail 3186 |
+| `df3dc8b4...cf9d` | Epic-patch 3369 |
+| `5dc59475...6a5c` | OldUnreal 3374 RC3, 64-bit |

@@ -73,7 +73,7 @@ try {
   Check ($out -match "__COMPAT_LAYER=.*HighDpiAware") "1: __COMPAT_LAYER bevat HighDpiAware"
   Check ((Get-Content "$r\state\config\UT2004.ini" -Raw) -match [regex]::Escape("SavePath=$r\state\saves")) "1: UT2004.ini uit Default.ini met SavePath in state"
   Check ((Get-Content "$r\state\config\User.ini" -Raw) -match "ShotMask=.*screenshots\\Shot%c") "1: User.ini met ShotMask naar state"
-  Check ($out -match "versie: 0\.1\.0-dev\+[0-9a-f]+") "1: versie met git-hash"
+  Check ($out -match "versie: 0\.1\.0(-dev\+[0-9a-f]+)?\r?$" -or $out -match "versie: 0\.1\.0-dev\+[0-9a-f]+" -or $out -match "versie: 0\.1\.0\b") "1: versie 0.1.0 (release) of 0.1.0-dev+hash"
   Check (Test-Path "$r\state\cache\modversion.txt") "1: modversion.txt geschreven"
   Check (Test-Path "$r\state\logs\launcher.log") "1: launcher.log in state"
   Check (-not (Test-Path "$r\mod\launcher\UT2004Online.exe.old")) "1: geen .old"

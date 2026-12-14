@@ -118,8 +118,8 @@ public sealed class Updater
     private static string SafeName(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
     private static void TryDelete(string p) { try { File.Delete(p); } catch { } }
 
-    /// <summary>Pakt een zip uit; weigert paden die buiten de doelmap vallen (zip-slip).</summary>
-    public static void ExtractZip(string zipPath, string destDir)
+    /// <summary>Pakt een zip uit; weigert paden die buiten de doelmap vallen (zip-slip). skipPath: bestand dat niet overschreven wordt (de lopende launcher-exe; die wordt via het losse asset vervangen).</summary>
+    public static void ExtractZip(string zipPath, string destDir, string? skipPath = null)
     {
         Directory.CreateDirectory(destDir);
         var root = Path.GetFullPath(destDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -131,6 +131,7 @@ public sealed class Updater
                 throw new InvalidDataException($"Onveilig pad in zip: {e.FullName}");
             if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) { Directory.CreateDirectory(target); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            if (skipPath != null && target.Equals(Path.GetFullPath(skipPath), StringComparison.OrdinalIgnoreCase)) continue;
             e.ExtractToFile(target, true);
         }
     }

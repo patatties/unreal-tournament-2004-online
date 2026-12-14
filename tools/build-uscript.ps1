@@ -17,6 +17,8 @@
     UT2004-install met System\UCC.exe (OldUnreal 3374 aanbevolen).
 .PARAMETER OutDir
     Map voor de gebouwde UT2004Online.u (wordt aangemaakt).
+.PARAMETER Release
+    Release-build: versietekst is exact "mod v<Version>" (zonder -dev en hash), ook als er nog geen tag is.
 .PARAMETER StageDir
     Bouwmap (kopie van System + bronnen). Standaard: <OutDir>\stage.
 .PARAMETER Version
@@ -31,7 +33,8 @@ param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [Parameter(Mandatory = $true)][string]$OutDir,
     [string]$StageDir,
-    [string]$Version
+    [string]$Version,
+    [switch]$Release
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,7 +72,9 @@ function Invoke-GitQuiet([string[]]$GitArgs) {
 $hash = Invoke-GitQuiet @('rev-parse', '--short=7', 'HEAD')
 if (-not $hash) { $hash = 'nogit' }
 $exactTag = Invoke-GitQuiet @('describe', '--tags', '--exact-match', 'HEAD')
-if ($exactTag -and $exactTag -match '^v(\d+\.\d+\.\d+)$') {
+if ($Release) {
+    $VersionText = "mod v$Version"
+} elseif ($exactTag -and $exactTag -match '^v(\d+\.\d+\.\d+)$') {
     $VersionText = "mod v$($Matches[1])"
 } else {
     $VersionText = "mod v$Version-dev+$hash"

@@ -9,7 +9,7 @@ originele menu (bv. `mod v0.1.0-dev+d64b56a`).
 | Klasse | Wat |
 |---|---|
 | `UT2004OnlineMainMenu` | Subklasse van `GUI2K4.UT2K4MainMenuWS` (het widescreen-hoofdmenu van OldUnreal 3374). Identiek gedrag, plus een `GUILabel` rechtsonder (`UT2SmallFont`, goudkleurig, half transparant). |
-| `UT2004OnlineVersion` | Bevat de versietekst. De ingecheckte waarde (`mod v0.0.0-dev`) is alleen een terugval; `tools\build-uscript.ps1` zet bij het bouwen de echte versie. |
+| `UT2004OnlineVersion` | Bevat de versietekst. De ingecheckte waarde (`mod v0.1.0-dev`) is alleen een terugval; `tools\build-uscript.ps1` zet bij het bouwen de echte versie. |
 
 Vereist OldUnreal-patch 3374 (daar zit `UT2K4MainMenuWS` in).
 

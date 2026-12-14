@@ -181,4 +181,20 @@ public class UpdaterTests
             using (var w = new StreamWriter(a.CreateEntry("../evil.txt").Open())) w.Write("x");
         Assert.Throws<InvalidDataException>(() => Updater.ExtractZip(z, Path.Combine(d, "out")));
     }
-}
+
+    [Fact]
+    public void ExtractSkipsRunningLauncherExe()
+    {
+        var d = Tmp(); var z = Path.Combine(d, "m.zip"); var out_ = Path.Combine(d, "out");
+        Directory.CreateDirectory(Path.Combine(out_, "launcher"));
+        var exe = Path.Combine(out_, "launcher", "UT2004Online.exe");
+        File.WriteAllText(exe, "old");
+        using (var fs = File.Create(z)) using (var a = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(a.CreateEntry("launcher/UT2004Online.exe").Open())) w.Write("new");
+            using (var w = new StreamWriter(a.CreateEntry("System/UT2004Online.u").Open())) w.Write("u");
+        }
+        Updater.ExtractZip(z, out_, exe);
+        Assert.Equal("old", File.ReadAllText(exe));
+        Assert.Equal("u", File.ReadAllText(Path.Combine(out_, "System", "UT2004Online.u")));
+    }}

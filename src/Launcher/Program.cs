@@ -133,7 +133,7 @@ public static class Program
             string? overridePath = null;
             if (Updater.IsWritable(modRoot))
             {
-                Updater.ExtractZip(v.ModZip, modRoot);
+                Updater.ExtractZip(v.ModZip, modRoot, exePath);
                 log.Info($"Mod {rel.Version} uitgepakt in {modRoot}.");
             }
             else

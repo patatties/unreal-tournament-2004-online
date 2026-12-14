@@ -13,5 +13,5 @@ var string VersionText;
 
 defaultproperties
 {
-	VersionText="mod v0.0.0-dev"
+	VersionText="mod v0.1.0-dev"
 }
