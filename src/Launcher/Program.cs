@@ -47,9 +47,6 @@ public static class Program
         var effectiveMod = cfg.ModOverride is { Length: > 0 } mo && Directory.Exists(mo) ? mo : modRoot;
         var gameDir = GameLocator.ResolveGameDir(o, cfg, exeDir);
         var gameExe = GameLocator.ResolveGameExe(o, cfg, gameDir);
-        GameLocator.CopyTemplates(effectiveMod, state, log);
-        var gameArgs = GameLocator.BuildArgs(o, state);
-
         if (gameExe == null)
         {
             var msg = $"UT2004.exe niet gevonden in {gameDir} (gezocht: {string.Join(", ", GameLocator.ExeCandidates)}). Gebruik --game-dir <pad>.";
@@ -62,6 +59,34 @@ public static class Program
         }
 
         var workDir = Path.GetDirectoryName(gameExe)!;
+        try
+        {
+            GameIni.Prepare(new GameIniContext(state, workDir, gameDir, effectiveMod, Native.PrimaryDisplayResolution), log);
+        }
+        catch (Exception e) { log.Error($"Ini's samenvoegen mislukt (game start met de bestaande ini's): {e.Message}"); }
+        var iniName = "UT2004.ini";
+        if (o.Test)
+        {
+            // Testmodus (AGENTS.md 8): nooit muis vangen, nooit volledig scherm. In een aparte kopie,
+            // zodat de echte ini van de speler niet verandert.
+            try
+            {
+                var real = Path.Combine(state.Config, "UT2004.ini");
+                if (File.Exists(real))
+                {
+                    var t = IniDocument.Load(real);
+                    t.Set("WinDrv.WindowsClient", "CaptureMouse", "False");
+                    t.Set("WinDrv.WindowsClient", "StartupFullscreen", "False");
+                    iniName = "UT2004.test.ini";
+                    t.Save(Path.Combine(state.Config, iniName));
+                }
+            }
+            catch (Exception e) { log.Warn($"Test-ini niet gemaakt: {e.Message}"); }
+        }
+        var gameArgs = GameLocator.BuildArgs(o, state, iniName: iniName);
+
+        // DPI: 3374 is niet DPI-aware en een extern manifest wordt genegeerd (fase 1). Compat-laag alleen voor het child-proces.
+        var compat = Native.AppendCompatLayer(Environment.GetEnvironmentVariable("__COMPAT_LAYER"));
         var cmd = Native.CommandLine(gameExe, gameArgs);
         if (o.DryRun)
         {
@@ -69,6 +94,7 @@ public static class Program
             Console.WriteLine($"[dry-run] state: {state.Root}");
             Console.WriteLine($"[dry-run] mod: {effectiveMod}");
             Console.WriteLine($"[dry-run] cwd: {workDir}");
+            Console.WriteLine($"[dry-run] env: __COMPAT_LAYER={compat}");
             Console.WriteLine($"[dry-run] cmd: {cmd}");
             return 0;
         }
@@ -76,16 +102,9 @@ public static class Program
         log.Info($"Start: {cmd}");
         try
         {
-            int code;
-            if (o.Test) code = Native.RunMinimizedNoActivate(gameExe, gameArgs, workDir);
-            else
-            {
-                var psi = new ProcessStartInfo(gameExe) { WorkingDirectory = workDir, UseShellExecute = false };
-                foreach (var a in gameArgs) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi)!;
-                p.WaitForExit();
-                code = p.ExitCode;
-            }
+            Environment.SetEnvironmentVariable("__COMPAT_LAYER", compat); // erft alleen door naar de game
+            // Eigen CreateProcess (geen ProcessStartInfo): de game heeft een eigen quoting nodig (zie Native.Quote).
+            int code = Native.Run(gameExe, gameArgs, workDir, o.Test ? Native.SW_SHOWMINNOACTIVE : null);
             log.Info($"Game afgesloten, exitcode {code}.");
             return code;
         }
@@ -150,9 +169,10 @@ public static class Program
           --game-exe <pad>   exe-pad (absoluut, of relatief aan game-dir)
           --mod-dir <pad>    map van de mod (standaard: ouder van launcher\)
           --no-update        sla de update-controle over (ook UT2004ONLINE_NO_UPDATE=1)
-          --test             windowed, geen geluid, geen focus stelen
+          --test             windowed, geen geluid, geen focus stelen, muis niet vangen
+                             (eigen kopie config\UT2004.test.ini; de echte ini blijft zoals hij is)
           --windowed         start in een venster
-          --dry-run          toon de commandoregel en stop
+          --dry-run          bouw de ini's, toon de commandoregel en stop
           --version          toon het versienummer
         """);
 }

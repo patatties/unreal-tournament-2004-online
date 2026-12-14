@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace UT2004Online;
 
-/// <summary>State: Documenten\My Games\Unreal Tournament 2004\{config,saves,logs,cache}. Nooit naast de exe.</summary>
+/// <summary>State: Documenten\My Games\Unreal Tournament 2004\{config,saves,logs,cache,screenshots}. Nooit naast de exe.</summary>
 public sealed class StateDirs
 {
     public const string GameTitle = "Unreal Tournament 2004";
@@ -11,6 +11,9 @@ public sealed class StateDirs
     public string Saves => Path.Combine(Root, "saves");
     public string Logs => Path.Combine(Root, "logs");
     public string Cache => Path.Combine(Root, "cache");
+    public string Screenshots => Path.Combine(Root, "screenshots");
+    /// <summary>Van servers gedownloade pakketten ([Core.System] CachePath, *.uxx).</summary>
+    public string PackageCache => Path.Combine(Cache, "packages");
 
     public StateDirs(string root) => Root = root;
 
@@ -25,7 +28,7 @@ public sealed class StateDirs
 
     public void EnsureCreated()
     {
-        foreach (var d in new[] { Root, Config, Saves, Logs, Cache }) Directory.CreateDirectory(d);
+        foreach (var d in new[] { Root, Config, Saves, Logs, Cache, Screenshots, PackageCache }) Directory.CreateDirectory(d);
     }
 
     private static readonly Guid FolderIdDocuments = new("FDD39AD0-238F-46AF-ADB4-6C85480369C7");

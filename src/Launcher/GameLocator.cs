@@ -65,34 +65,26 @@ public static class GameLocator
         return null;
     }
 
-    /// <summary>Kopieert ini-templates uit &lt;modroot&gt;\config\ naar de state-config als ze daar nog niet staan.</summary>
-    public static List<string> CopyTemplates(string modRoot, StateDirs s, Log log)
+    /// <summary>
+    /// Game-argumenten. Paden met spaties (My Games, Unreal Tournament 2004) worden als 8.3-pad doorgegeven:
+    /// 3374 leest -userini= en -abslog= alleen tot de eerste spatie, ook met aanhalingstekens (getest in fase 2).
+    /// -abslog= i.p.v. -log=: -log= opent een extra logvenster (fase 1).
+    /// </summary>
+    public static List<string> BuildArgs(Options o, StateDirs s, Func<string, string>? shorten = null, string iniName = "UT2004.ini")
     {
-        var copied = new List<string>();
-        foreach (var name in new[] { "UT2004.ini", "User.ini" })
-        {
-            var dst = Path.Combine(s.Config, name);
-            if (File.Exists(dst)) continue;
-            var src = Path.Combine(modRoot, "config", name);
-            if (!File.Exists(src)) { log.Info($"Geen template voor {name} in de mod; de game maakt hem zelf aan."); continue; }
-            File.Copy(src, dst);
-            copied.Add(name);
-            log.Info($"Template gekopieerd: {name}");
-        }
-        return copied;
-    }
-
-    public static List<string> BuildArgs(Options o, StateDirs s)
-    {
+        shorten ??= Native.ShortPath;
         var a = new List<string>
         {
-            $"-ini={Path.Combine(s.Config, "UT2004.ini")}",
-            $"-userini={Path.Combine(s.Config, "User.ini")}",
-            $"-log={Path.Combine(s.Logs, "UT2004.log")}",
+            $"-ini={shorten(Path.Combine(s.Config, iniName))}",
+            $"-userini={shorten(Path.Combine(s.Config, "User.ini"))}",
+            $"-abslog={shorten(Path.Combine(s.Logs, "UT2004.log"))}",
         };
         if (o.Windowed) a.Add("-windowed");
         if (o.Test) a.Add("-nosound");
-        a.AddRange(o.PassThrough);
+        // De engine neemt alleen het EERSTE token als map-URL (bv. DM-Rankin?Game=...); zet een URL dus vooraan.
+        var url = o.PassThrough.FirstOrDefault(x => x.Length > 0 && x[0] != '-');
+        if (url != null) a.Insert(0, url);
+        a.AddRange(o.PassThrough.Where(x => !ReferenceEquals(x, url)));
         return a;
     }
 }

@@ -22,6 +22,8 @@ WindowedViewportY=900
 ScalingMode=AspectRatio
 UseVSync=False
 DesiredRefreshRate=0
+; fase 2: geen D3DShaderCache.dat naast de exe (er is geen sleutel voor een ander pad)
+UseShaderCache=False
 
 [IpDrv.TcpNetDriver]
 MaxClientRate=100000

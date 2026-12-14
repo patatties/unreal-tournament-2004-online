@@ -13,6 +13,9 @@ function Reset-Env($name) {
   New-Item -ItemType Directory -Force "$root\mod\launcher", "$root\mod\System", "$root\state" | Out-Null
   Copy-Item $Exe "$root\mod\launcher\UT2004Online.exe"
   Set-Content "$root\mod\System\UT2004.exe" "fake-not-the-game"   # lege placeholder, geen echte game
+  # synthetische Default.ini/DefUser.ini (geen inhoud van de game)
+  Set-Content "$root\mod\System\Default.ini" "[Core.System]`r`nSavePath=../Save`r`nPaths=../System/*.u`r`n`r`n[WinDrv.WindowsClient]`r`nFullscreenViewportX=640`r`n"
+  Set-Content "$root\mod\System\DefUser.ini" "[Screenshots]`r`nShotMask=Shot%c`r`n"
   return $root
 }
 
@@ -25,7 +28,7 @@ New-Item -ItemType Directory -Force $Work | Out-Null
 Remove-Item $zipPath -ErrorAction SilentlyContinue
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $za = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
-foreach ($e in @(@("config/UT2004.ini", "[Fake]`nFromMod=1`n"), @("marker.txt", "mod-$ver"))) {
+foreach ($e in @(@("config/UT2004.ini.template", "[Fake]`nFromMod=1`n"), @("marker.txt", "mod-$ver"))) {
   $en = $za.CreateEntry($e[0]); $w = New-Object IO.StreamWriter($en.Open()); $w.Write($e[1]); $w.Dispose() }
 $za.Dispose()
 $zipBytes = [IO.File]::ReadAllBytes($zipPath)
@@ -66,7 +69,10 @@ try {
   # 1. dry-run, geen update
   $r = Reset-Env "t1"
   $out = & "$r\mod\launcher\UT2004Online.exe" --dry-run --no-update --state-dir "$r\state" 2>&1 | Out-String
-  Check ($out -match "\[dry-run\] cmd: .*System\\UT2004\.exe.* -ini=.*UT2004\.ini .*-userini=.* -log=") "1: dry-run toont commandoregel"
+  Check ($out -match "\[dry-run\] cmd: .*System\\UT2004\.exe.* -ini=.*UT2004\.ini .*-userini=.* -abslog=") "1: dry-run toont commandoregel (-abslog)"
+  Check ($out -match "__COMPAT_LAYER=.*HighDpiAware") "1: __COMPAT_LAYER bevat HighDpiAware"
+  Check ((Get-Content "$r\state\config\UT2004.ini" -Raw) -match [regex]::Escape("SavePath=$r\state\saves")) "1: UT2004.ini uit Default.ini met SavePath in state"
+  Check ((Get-Content "$r\state\config\User.ini" -Raw) -match "ShotMask=.*screenshots\\Shot%c") "1: User.ini met ShotMask naar state"
   Check ($out -match "versie: 0\.1\.0-dev\+[0-9a-f]+") "1: versie met git-hash"
   Check (Test-Path "$r\state\cache\modversion.txt") "1: modversion.txt geschreven"
   Check (Test-Path "$r\state\logs\launcher.log") "1: launcher.log in state"
@@ -84,7 +90,7 @@ try {
   $after = Sha ([IO.File]::ReadAllBytes("$r\mod\launcher\UT2004Online.exe"))
   Check ($after -ne $before -and $after -eq (Sha $exeBytes)) "2: nieuwe exe op zijn plek"
   Check ($out -match "\[dry-run\] cmd:") "2: herstart gaf dry-run uitvoer"
-  Check ((Get-Content "$r\state\config\UT2004.ini" -Raw) -match "FromMod=1") "2: ini-template uit mod gekopieerd"
+  Check ((Get-Content "$r\state\config\UT2004.ini" -Raw) -match "FromMod=1") "2: ini-template uit mod samengevoegd"
   Check ((Get-Content "$r\state\config\launcher.json" -Raw) -match $ver) "2: installedMod opgeslagen"
   Check ((Get-Content "$r\state\logs\launcher.log" -Raw) -match "SHA-256 ok") "2: SHA-256 gelogd"
   # volgende start: .old opruimen, geen nieuwe update

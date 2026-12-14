@@ -83,11 +83,15 @@ public class StateTests
     [Fact]
     public void ArgsPassThrough()
     {
-        var o = Options.Parse(["--test", "--", "-foo", "bar"]);
+        var o = Options.Parse(["--test", "--", "-foo", "DM-Rankin?Game=XGame.xDeathMatch", "-bar"]);
         var a = GameLocator.BuildArgs(o, new StateDirs(@"C:\s"));
         Assert.Contains("-windowed", a); Assert.Contains("-nosound", a);
         Assert.Contains(@"-ini=C:\s\config\UT2004.ini", a);
-        Assert.Equal(["-foo", "bar"], a.TakeLast(2));
+        Assert.Contains(@"-userini=C:\s\config\User.ini", a);
+        Assert.Contains(@"-abslog=C:\s\logs\UT2004.log", a);
+        Assert.DoesNotContain(a, x => x.StartsWith("-log=", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("DM-Rankin?Game=XGame.xDeathMatch", a[0]); // URL moet het eerste token zijn
+        Assert.Equal(["-foo", "-bar"], a.TakeLast(2));
     }
 }
 

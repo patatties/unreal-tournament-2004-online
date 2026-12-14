@@ -14,17 +14,56 @@ Alle sleutels zijn gecontroleerd tegen de 3374-binaries (`Engine.dll`, `WinDrv.d
 
 De engine vult een ontbrekende of halve ini **niet** aan vanuit `Default.ini`. Alleen als het `-ini=`-bestand helemaal niet bestaat, maakt de engine het aan als kopie van `Default.ini`. Getest: een ini met alleen onze sleutels als `-ini=` geeft direct een *Critical Error*: `Can't find ini:Engine.Engine.GameEngine in configuration file`. Er ontbreken dan o.a. `[Core.System] Paths=` en `[Engine.Engine]`.
 
-De launcher (`fase-4`) kopieert nu `<mod>\config\UT2004.ini` en `User.ini` letterlijk naar `My Games\Unreal Tournament 2004\config\`. Daarom heten deze bestanden bewust `*.ini.template`: de huidige launcher pikt ze niet op en de game maakt bij de eerste start zelf een volledige ini.
+De launcher bouwt daarom de echte ini's zelf op (sinds fase 2, `src\Launcher\GameIni.cs`):
 
-**Wat de launcher moet doen (aanpassing voor fase 4):**
+1. Bestaat `config\UT2004.ini` in My Games nog niet: kopie van `<game>\System\Default.ini`. Idem `config\User.ini` uit `DefUser.ini`.
+2. De template wordt samengevoegd (syntax hieronder). **De eerste keer alles; daarna alleen de regels die in de template veranderd of nieuw zijn** sinds de vorige keer. Wat de speler zelf in het menu veranderde, blijft dus staan, behalve als een nieuwe mod-versie precies die sleutel in de template wijzigt.
+   De laatst toegepaste template staat als kopie in My Games: `config\UT2004.ini.applied-template` en `config\User.ini.applied-template`. Weggooien = bij de volgende start de hele template opnieuw toepassen.
+3. Sleutels die de launcher altijd zelf zet: de state-paden (zie "State in My Games"), het pad naar de mod-pakketten (`Paths=<mod>\System\*.u`, alleen als de mod los van de installatie staat) en het hoofdmenu met versielabel (`MainMenuClass` / `ForceMainMenuClass` = `UT2004Online.UT2004OnlineMainMenu`, alleen als `UT2004Online.u` in `<mod>\System\` of in de `System`-map van de game staat; anders terug naar `GUI2K4.UT2K4MainMenuWS`).
+4. Alleen bij de eerste keer: `FullscreenViewportX/Y` = native resolutie van het primaire beeldscherm (de template zet 1920x1080 als terugval).
 
-1. Bestaat `config\UT2004.ini` in My Games nog niet: kopieer `<game>\System\Default.ini` daarheen.
-   Bestaat `config\User.ini` nog niet: kopieer `<game>\System\DefUser.ini` daarheen.
-2. Voeg daarna elke sleutel uit `UT2004.ini.template` / `User.ini.template` samen: per `[sectie]` de regel `Sleutel=waarde` vervangen als hij bestaat, anders toevoegen aan die sectie (en de sectie aanmaken als hij ontbreekt). Commentaar (`;`) en lege regels overslaan.
-3. Alleen bij de eerste keer (of bij een nieuwe template-versie) samenvoegen, zodat wat de speler in het menu verandert bewaard blijft.
-4. Vul bij de eerste keer `FullscreenViewportX/Y` met de native resolutie van het beeldscherm (de template zet 1920x1080 als veilige standaard).
+## Template-syntax
 
-Let op: sleutels in een ini zijn uniek per sectie, behalve lijsten (zoals `Paths=`, `EditPackages=`, `ServerActors=`). Daar zitten er in deze templates geen van.
+Per `[Sectie]` (hoofdletterongevoelig, zoals de engine):
+
+| Regel | Betekenis |
+|---|---|
+| `Sleutel=Waarde` | Vervangen: alle bestaande regels met die sleutel worden één regel met deze waarde (aanmaken als hij ontbreekt). |
+| `Sleutel=A` en `Sleutel=B` (dezelfde sleutel vaker in één sectie) | Lijst **vervangen**: de hele bestaande lijst (bv. alle `Paths=`) wordt precies deze lijst. |
+| `+Sleutel=Waarde` | **Toevoegen** aan een lijst (`Paths=`, `EditPackages=`, `ServerPackages=`, `ServerActors=`, `Suppress=` ...), alleen als die waarde er nog niet in staat. De rest van de lijst blijft. |
+| `-Sleutel=Waarde` | Die waarde uit de lijst halen. |
+| `!Sleutel` | Alle regels met die sleutel weghalen. |
+| `; ...` | Commentaar; lege regels worden overgeslagen. |
+
+Gebruik voor lijsten bijna altijd `+`: zo blijven nieuwe pakketten van de game of van andere mods staan. Een gewone `Sleutel=` op een lijst-sleutel vervangt de hele lijst door één regel.
+
+## State in My Games (fase 2)
+
+Alles komt in `Documenten\My Games\Unreal Tournament 2004\` (bepaald met `SHGetKnownFolderPath`). Getest met 3374 (64-bit, D3D11):
+
+| Wat | Waar | Hoe |
+|---|---|---|
+| Systeem-/gebruikers-ini | `config\UT2004.ini`, `config\User.ini` | `-ini=`, `-userini=` |
+| Game-log | `logs\UT2004.log` | `-abslog=` |
+| Launcher-log | `logs\launcher.log` | launcher |
+| Screenshots | `screenshots\Shot00000.png` ... | `[Screenshots] ShotMask` in `User.ini` met een relatief pad. 3374 leest **geen** `ShotDir` (staat wel in `DefUser.ini`, maar in geen enkele binary); het plakt `ShotMask` achter `..\ScreenShots\`. Werkt alleen als My Games op dezelfde schijf staat als de game. |
+| Gedownloade pakketten (`.uxx`) | `cache\packages\` | `[Core.System] CachePath` (absoluut pad met spaties werkt) |
+| Savegames (`.usa`) | `saves\` | `[Core.System] SavePath` |
+| Launcher-cache, updates | `cache\` | launcher |
+
+Paden met spaties op de opdrachtregel: 3374 bouwt zijn commandoregel opnieuw op uit argv en leest `-userini=` en `-abslog=` maar tot de eerste spatie (ook met aanhalingstekens). De launcher geeft daarom korte 8.3-paden mee (`C:\Users\x\DOCUME~1\MYGAME~1\UNREAL~1\config\User.ini`). `-ini=` kan ook met `"-ini=\"pad met spaties\""`.
+
+**Blijft nog in de installatiemap** (vaste paden in de engine, geen ini-sleutel of optie):
+
+- `Demos\*.demo4` (`..\Demos` vast in `Engine.dll`; ook het demo-menu kijkt alleen daar);
+- een lege map `ScreenShots\` (de engine maakt hem altijd aan);
+- `Saves\*.uvx` (singleplayer-profielen; `..\Saves` vast in `Engine.dll`, niet getest);
+- `UserLogs\` (alleen met lokale stat-logging), `Benchmark\` (alleen bij benchmarks);
+- `System\Running.ini` (leeg, alleen zolang de game draait; blijft staan na een crash) en `System\minidump-v3374.dmp` (alleen bij een crash);
+- `System\UPlaylists.ini` (muziek-playlists; de game maakt hem aan als hij ontbreekt);
+- `System\*.ucl` (cache-records; niet gezien met `UT2004Online.u` uit de modmap).
+
+Dit vraagt later een redirect-hook of VFS-laag.
 
 ## UT2004.ini.template
 
@@ -40,6 +79,7 @@ Let op: sleutels in een ini zijn uniek per sectie, behalve lijsten (zoals `Paths
 | `[D3D11Drv.D3D11RenderDevice]` | `ScalingMode` | `AspectRatio` | Waarden (uit `D3D11Drv.dll`): `Stretch` of `AspectRatio`. Bepaalt hoe het beeld op het scherm wordt geschaald als de renderresolutie niet gelijk is aan de uitvoer (volledig scherm met een andere resolutie dan de desktop). `AspectRatio` = zwarte balken in plaats van uitrekken. In windowed modus heeft het geen effect: getest met `Stretch` en `AspectRatio`, bij het vergroten van het venster doet de renderer een nieuwe `SetRes` op de nieuwe venstergrootte. |
 | | `UseVSync` | `False` | Geen VSync; de FPS-limiet hierboven regelt het tempo. Zet op `True` tegen tearing. |
 | | `DesiredRefreshRate` | `0` | `0` = verversingsfrequentie van de desktop houden. |
+| | `UseShaderCache` | `False` | Fase 2: anders schrijft D3D11Drv `D3DShaderCache.dat` naast de exe (er is geen sleutel voor een ander pad). Zonder cache worden de 82 shaders bij het starten gecompileerd; gemeten opstarttijd 0,38 s i.p.v. 0,40 s, geen merkbaar verschil. |
 | `[IpDrv.TcpNetDriver]` | `MaxClientRate` | `100000` | Max. netspeed die een (LAN-)client van onze server krijgt. |
 | | `MaxInternetClientRate` | `100000` | Idem voor internetclients. |
 
@@ -54,7 +94,7 @@ Let op: sleutels in een ini zijn uniek per sectie, behalve lijsten (zoals `Paths
 | | `ConfiguredLanSpeed` | `100000` | Netspeed op LAN. |
 | `[GUI2K4.UT2k4MainMenuWS]` | `ForceMainMenuClass` | `GUI2K4.UT2K4MainMenuWS` | Zorgt dat 3374 het widescreen-menu blijft gebruiken (3374 zet het hoofdmenu hiermee terug als een mod het verandert). |
 
-## Overige afspraken voor de launcher (uit de fase-1-tests)
+## Overige afspraken voor de launcher (uit de fase-1-tests, sinds fase 2 ingebouwd)
 
 - **Log:** gebruik `-abslog=<pad>` in plaats van `-log=<pad>`. Met `-log=` opent de game een extra logvenster ("Unreal Tournament 2004 (Starting)"); met `-abslog=` niet. Beide schrijven naar het opgegeven absolute pad.
 - **DPI:** `UT2004.exe` (3374) is niet DPI-aware: geen `dpiAware` in het ingebedde manifest en geen DPI-API-aanroepen. Een extern manifest naast de exe wordt genegeerd (er is al een ingebed manifest). Werkt wel, zonder register: de launcher zet voor het child-proces de omgevingsvariabele `__COMPAT_LAYER=HighDpiAware` (bestaande waarde aanvullen, niet overschrijven). Gemeten: het proces wordt dan *Per-Monitor DPI aware* (niet V2).
