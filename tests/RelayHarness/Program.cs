@@ -21,6 +21,12 @@ if (args.Contains("--launcher-e2e"))
     return LauncherE2E.Run(Arg, args.Contains("--ini-only"));
 }
 
+if (args.Contains("--lobby-watch"))
+{
+    string Arg(string k, string d) { var i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
+    return LobbyWatch.Run(Arg);
+}
+
 int gamePort = 7777, seconds = 120; string? portFile = null; double drop = 0;
 for (int i = 0; i < args.Length; i++)
 {
