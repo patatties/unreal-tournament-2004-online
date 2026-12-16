@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- Venster-programma: geen console- of Terminalvenster. Tekstuitvoer loopt via ConsoleOutput. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>UT2004Online</RootNamespace>
     <AssemblyName>UT2004Online</AssemblyName>

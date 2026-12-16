@@ -11,6 +11,20 @@ public static class Program
     public static async Task<int> Main(string[] args)
     {
         var o = Options.Parse(args);
+        if (o.ShowVersion || o.Help || o.SteamCheck || o.DryRun || o.Test) ConsoleOutput.AttachToParent();
+        UserMessage.Quiet = UserMessage.ShouldBeQuiet(o, ConsoleOutput.IsRedirected, Environment.GetEnvironmentVariable("UT2004ONLINE_NO_DIALOGS"));
+        try { return await RunAsync(o, args); }
+        catch (Exception e)
+        {
+            // Zonder console zou een onverwachte fout anders onzichtbaar zijn (bv. Documenten niet beschrijfbaar).
+            UserMessage.Fatal(new Log(null, echo: true), $"De launcher is gestopt door een onverwachte fout:\n{e.GetType().Name}: {e.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>De eigenlijke launcher, zonder console-instellingen (tests roepen hem in hun eigen proces aan).</summary>
+    internal static async Task<int> RunAsync(Options o, string[] args)
+    {
         if (o.ShowVersion) { Console.WriteLine($"UT2004Online v{VersionString}"); return 0; }
         if (o.Help) { PrintHelp(); return 0; }
 
@@ -56,7 +70,13 @@ public static class Program
                 Console.WriteLine($"[dry-run] {msg}");
                 gameExe = Path.Combine(gameDir, GameLocator.ExeCandidates[0]);
             }
-            else { log.Error(msg); Console.Error.WriteLine(msg); return 2; }
+            else
+            {
+                log.Error(msg);
+                if (!o.Test) Console.Error.WriteLine(msg); // --test echoot het log al
+                UserMessage.Fatal(log, GameLocator.NotFoundMessage(gameDir));
+                return 2;
+            }
         }
 
         var workDir = Path.GetDirectoryName(gameExe)!;
@@ -117,7 +137,11 @@ public static class Program
             log.Info($"Game afgesloten, exitcode {code}.");
             return code;
         }
-        catch (Exception e) { log.Error($"Starten mislukt: {e.Message}"); return 3; }
+        catch (Exception e)
+        {
+            UserMessage.Fatal(log, $"Unreal Tournament 2004 kan niet gestart worden.\n\n{gameExe}\n{e.Message}");
+            return 3;
+        }
         finally
         {
             // Oude poort mag niet blijven staan (een later los gestarte game zou anders een vreemde poort proberen).
@@ -166,15 +190,41 @@ public static class Program
             if (Updater.SwapExe(exePath, v.LauncherExe, log))
             {
                 log.Info("Nieuwe launcher geplaatst; herstart.");
-                Environment.SetEnvironmentVariable("UT2004ONLINE_JUST_UPDATED", "1");
-                var psi = new ProcessStartInfo(exePath) { UseShellExecute = false };
-                foreach (var a in args) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi)!;
-                p.WaitForExit();
-                return p.ExitCode;
+                return Restart(exePath, args);
             }
         }
         return null;
+    }
+
+    /// <summary>Herstart na een zelf-update: alle argumenten ongewijzigd door, en geen consolevenster.</summary>
+    internal static ProcessStartInfo RestartInfo(string exePath, string[] args, bool redirect)
+    {
+        var psi = new ProcessStartInfo(exePath)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            // Een venster-programma erft omgeleide uitvoer niet vanzelf: dan zelf doorgeven.
+            RedirectStandardOutput = redirect,
+            RedirectStandardError = redirect,
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["UT2004ONLINE_JUST_UPDATED"] = "1";
+        return psi;
+    }
+
+    private static int Restart(string exePath, string[] args)
+    {
+        bool redirect = ConsoleOutput.IsRedirected;
+        using var p = Process.Start(RestartInfo(exePath, args, redirect))!;
+        if (redirect)
+        {
+            var copy = Task.WhenAll(
+                p.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()),
+                p.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError()));
+            try { copy.Wait(); } catch { /* lezer weg: de game blijft gewoon draaien */ }
+        }
+        p.WaitForExit();
+        return p.ExitCode;
     }
 
     /// <summary>

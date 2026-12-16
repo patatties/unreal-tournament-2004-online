@@ -65,6 +65,11 @@ public static class GameLocator
         return null;
     }
 
+    /// <summary>Melding voor de speler als de game niet gevonden is (exitcode 2).</summary>
+    public static string NotFoundMessage(string gameDir) =>
+        $"Unreal Tournament 2004 is niet gevonden.\n\nGezocht:\n{string.Join("\n", ExeCandidates.Select(c => Path.Combine(gameDir, c)))}\n\n" +
+        "Zet de mod in de map van de game (de launcher staat dan in de submap launcher), of geef de map op met --game-dir \"<pad>\".";
+
     /// <summary>
     /// Game-argumenten. Paden met spaties (My Games, Unreal Tournament 2004) worden als 8.3-pad doorgegeven:
     /// 3374 leest -userini= en -abslog= alleen tot de eerste spatie, ook met aanhalingstekens (getest in fase 2).

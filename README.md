@@ -22,6 +22,13 @@ Gebruik: `UT2004Online.exe [opties] [-- extra game-argumenten]`
 | `--steam-check` | Controleer `steam_api64.dll` (exports). Initialiseert Steam alleen als de Steam-client al draait; start Steam nooit zelf. |
 | `--version` | Toon het versienummer (`vX.Y.Z-dev+hash` bij niet-release builds). |
 
+De launcher is een venster-programma: er opent nooit een console- of Terminalvenster. Tekstuitvoer (`--version`, `--help`, `--dry-run`,
+`--steam-check`, `--test`) komt in de console waaruit je hem start, of in de pijp of het bestand waarnaar je hem omleidt. Een shell wacht niet op een
+venster-programma; wil je dat wel, gebruik dan `start /wait` (cmd) of `| Out-Host` (PowerShell).
+
+Fouten verschijnen in een meldingvenster en in `logs\launcher.log`. Er komt geen venster bij `--test`, `--dry-run`, omgeleide uitvoer of
+`UT2004ONLINE_NO_DIALOGS=1`. Exitcodes: `0` goed, `1` onverwachte fout, `2` game niet gevonden, `3` game start niet; anders de exitcode van de game.
+
 De game krijgt `-ini=`, `-userini=` en `-log=` naar de state-map. Bij de eerste start worden `UT2004.ini` en `User.ini` uit
 `<mod>\config\` gekopieerd (als ze bestaan). Argumenten na `--` gaan ongewijzigd naar de game.
 
