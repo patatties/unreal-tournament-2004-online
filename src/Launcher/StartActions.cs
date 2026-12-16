@@ -4,11 +4,11 @@ using UT2004Online.Steam;
 namespace UT2004Online;
 
 /// <summary>
-/// Wat de launcher vooraf doet voor +connect_lobby. Gaat iets mis, dan krijgt de speler een melding en start de game gewoon in het hoofdmenu.
+/// Wat de launcher vooraf doet voor +connect_lobby en --host. Gaat iets mis, dan krijgt de speler een melding en start de game gewoon in het hoofdmenu.
 ///
 /// Route: de launcher controleert en joint de lobby en zet de relay klaar VOORDAT de game start; de game start zonder URL en krijgt
-/// JOINED van de sidecar zodra het hoofdmenu er is. Bewust niet met 127.0.0.1:poort als eerste game-argument:
-///  - draait er al een UT2004-venster, dan stuurt UT2004.exe een URL daarheen (WM_COPYDATA) en stopt zelf: weg relay;
+/// JOINED (of OPEN, bij --host) van de sidecar zodra het hoofdmenu er is. Bewust niet met 127.0.0.1:poort als eerste game-argument:
+///  - draait er al een UT2004-venster, dan krijgt dat de URL (WM_COPYDATA) en verlaat het zijn lopende potje;
 ///  - start de game met een URL, dan is het hoofdmenu er niet en dus ook de Interaction niet die met de sidecar praat. Uitnodigingen,
 ///    "Join game" uit Steam, LEAVE en (bij een host) SERVER/ready werken dan niet.
 /// Zo lopen opdrachtregel, lobbybrowser en Steam-verzoeken door dezelfde code.
@@ -20,9 +20,50 @@ public static class StartActions
         ulong.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id != 0;
 
     /// <summary>Voert de start-opdracht uit. Faalt nooit en blijft nooit hangen.</summary>
-    public static void Apply(Options o, Sidecar? sidecar, bool menuActive, Log log)
+    public static void Apply(Options o, Sidecar? sidecar, bool menuActive, Func<string, bool> mapExists, Log log)
     {
-        if (!o.HasConnectLobby) return;
+        if (o.HasConnectLobby && o.Host)
+        {
+            UserMessage.Notice(log, "+connect_lobby en --host kunnen niet samen: kies er een.\n\nUnreal Tournament 2004 start in het hoofdmenu.");
+            return;
+        }
+        if (o.HasHostOptions && !o.Host) log.Warn("--map, --gametype, --max-players, --name en --friends-only werken alleen samen met --host; genegeerd.");
+        if (o.HasConnectLobby) Connect(o, sidecar, menuActive, log);
+        else if (o.Host) Host(o, sidecar, menuActive, mapExists, log);
+    }
+
+    /// <summary>
+    /// --host: lobby maken (nog niet joinbaar) en de game de listen server laten openen. De lobby wordt pas ready=1 als de game SERVER port=...
+    /// meldt, net als bij hosten vanuit het menu. Zonder Steam: dezelfde listen server, alleen voor LAN.
+    /// </summary>
+    private static void Host(Options o, Sidecar? sidecar, bool menuActive, Func<string, bool> mapExists, Log log)
+    {
+        void Problem(string msg)
+        {
+            sidecar?.SetStartError("Niet gehost: " + msg);
+            UserMessage.Notice(log, $"Hosten lukt niet: {msg}.\n\nUnreal Tournament 2004 start in het hoofdmenu.");
+        }
+
+        var h = HostSettings.TryCreate(o, mapExists, out var error);
+        if (h == null) { Problem(error); return; }
+        if (sidecar == null) { Problem("de koppeling tussen launcher en game start niet (zie launcher.log)"); return; }
+        if (!menuActive) { Problem("het mod-pakket UT2004Online.u ontbreekt"); return; }
+
+        string? noSteam = null;
+        if (!sidecar.Steam.IsAvailable) noSteam = "Steam is niet actief";
+        else
+        {
+            var r = Wait(sidecar.HostAsync(h), sidecar);
+            if (!r.Ok) noSteam = $"Er kan geen Steam-lobby gemaakt worden ({(r.Message ?? "onbekende fout").TrimEnd('.')})";
+        }
+        sidecar.SetStartUrl(h.Url, h.ServerName);
+        log.Info($"--host: {h.Url}, {(noSteam != null ? "alleen LAN" : h.FriendsOnly ? "Steam-lobby voor vrienden" : "openbare Steam-lobby")}.");
+        if (noSteam != null)
+            UserMessage.Notice(log, $"{noSteam}. Je vrienden kunnen dus niet via Steam joinen.\n\nEr start nu een LAN-server ({h.Map}). Spelers in hetzelfde netwerk vinden hem in de game onder Join Game, tabblad LAN.");
+    }
+
+    private static void Connect(Options o, Sidecar? sidecar, bool menuActive, Log log)
+    {
         void Problem(string msg)
         {
             sidecar?.SetStartError("Niet gejoind: " + msg);

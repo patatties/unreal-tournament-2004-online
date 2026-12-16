@@ -22,6 +22,9 @@ public static class Program
         }
     }
 
+    /// <summary>Vervangbaar voor tests.</summary>
+    internal static Func<bool> GameAlreadyRunning { get; set; } = Native.IsGameWindowOpen;
+
     /// <summary>De eigenlijke launcher, zonder console-instellingen (tests roepen hem in hun eigen proces aan).</summary>
     /// <param name="backend">Alleen voor tests: deze Steam-backend gebruiken in plaats van echte Steam.</param>
     internal static async Task<int> RunAsync(Options o, string[] args, Steam.ISteamBackend? backend = null)
@@ -39,6 +42,14 @@ public static class Program
         var exeDir = Path.GetDirectoryName(exePath)!;
         if (o.SteamCheck) return SteamCheck(exeDir, log);
         Updater.CleanOld(exeDir, log);
+
+        if ((o.HasConnectLobby || o.Host) && !o.DryRun && GameAlreadyRunning())
+        {
+            UserMessage.Fatal(log, "Unreal Tournament 2004 draait al.\n\n" + (o.Host
+                ? "Host in de game zelf met Steam: Host, of sluit de game eerst."
+                : "Kies de lobby in de game zelf onder Steam: Lobbies, of sluit de game eerst."));
+            return 4;
+        }
 
         var cfg = GameLocator.LoadConfig(state);
         var modRoot = GameLocator.ResolveModRoot(o, exeDir);
@@ -81,12 +92,15 @@ public static class Program
         }
 
         var workDir = Path.GetDirectoryName(gameExe)!;
+        // De engine zoekt maps in ..\Maps vanuit zijn eigen map.
+        bool mapExists(string map) => File.Exists(Path.Combine(workDir, "..", "Maps", map + ".ut2"));
         bool menuActive = false;
         try
         {
             menuActive = GameIni.Prepare(new GameIniContext(state, workDir, gameDir, effectiveMod, Native.PrimaryDisplayResolution), log).MenuActive;
         }
         catch (Exception e) { log.Error($"Ini's samenvoegen mislukt (game start met de bestaande ini's): {e.Message}"); }
+        GameIni.RestoreIntro(Path.Combine(state.Config, "UT2004.ini"), log); // na een crash
         var iniName = "UT2004.ini";
         if (o.Test)
         {
@@ -120,6 +134,7 @@ public static class Program
             Console.WriteLine($"[dry-run] env: __COMPAT_LAYER={compat}");
             Console.WriteLine($"[dry-run] steam: {(o.NoSteam ? "uit (--no-steam)" : "sidecar start bij het spelen; " + (Steam.SteamworksBackend.IsSteamProcessRunning() ? "Steam draait" : "Steam niet actief"))}");
             if (o.HasConnectLobby) Console.WriteLine($"[dry-run] +connect_lobby: {(StartActions.TryParseLobbyId(o.ConnectLobby, out var lid) ? lid : "ongeldig lobbynummer")}");
+            if (o.Host) Console.WriteLine($"[dry-run] --host: {(HostSettings.TryCreate(o, mapExists, out var herr) is { } hs ? $"{hs.Url} naam={hs.ServerName ?? "(uit de game)"} {(hs.FriendsOnly ? "alleen vrienden" : "openbaar")}" : "ongeldig: " + herr)}");
             Console.WriteLine($"[dry-run] cmd: {cmd}");
             return 0;
         }
@@ -131,9 +146,11 @@ public static class Program
         // Eerste keer met Steam: spelersnaam = Steam-naam, maar alleen als de naam nog "Player" is.
         if (sidecar is { Steam.IsAvailable: true }) PlayerName.ApplySteamName(userIni, sidecar.Steam.PersonaName, log);
 
+        var gameIni = Path.Combine(state.Config, iniName);
         try
         {
-            StartActions.Apply(o, sidecar, menuActive, log);
+            if ((o.HasConnectLobby || o.Host) && mapExists("NoIntro")) GameIni.SkipIntro(gameIni, log);
+            StartActions.Apply(o, sidecar, menuActive, mapExists, log);
             log.Info($"Start: {cmd}");
             Environment.SetEnvironmentVariable("__COMPAT_LAYER", compat); // erft alleen door naar de game
             // Eigen CreateProcess (geen ProcessStartInfo): de game heeft een eigen quoting nodig (zie Native.Quote).
@@ -148,6 +165,7 @@ public static class Program
         }
         finally
         {
+            GameIni.RestoreIntro(gameIni, log);
             // Oude poort mag niet blijven staan (een later los gestarte game zou anders een vreemde poort proberen).
             if (sidecar != null) Steam.SteamSetup.WriteLinkConfig(userIni, 0, "", log);
             sidecar?.Dispose();       // eerst lobby verlaten en relays dicht ...
@@ -258,6 +276,13 @@ public static class Program
           --mod-dir <pad>    map van de mod (standaard: ouder van launcher\)
           +connect_lobby <id>  join deze Steam-lobby (ook --connect-lobby <id>). Lukt dat niet, dan volgt een
                              melding en start de game in het hoofdmenu
+          --host             host meteen een server met een Steam-lobby (zonder Steam: alleen LAN)
+            --map <naam>         standaard DM-Rankin, of een map die bij --gametype hoort
+            --gametype <type>    standaard wat bij de map hoort, anders DeathMatch. DM, TDM, CTF, ICTF, ONS, AS, BR,
+                                 DOM, VCTF, MUT, LMS, INV of Pakket.Klasse
+            --max-players <n>    2 t/m 32, standaard 8
+            --name <naam>        servernaam (max. 40 tekens), standaard die van de game
+            --friends-only       lobby alleen voor je Steam-vrienden
           --no-update        sla de update-controle over (ook UT2004ONLINE_NO_UPDATE=1)
           --no-steam         geen Steam-sidecar (ook UT2004ONLINE_STEAM=off); LAN/internet werken gewoon
           --steam-check      controleer steam_api64.dll (en Steam zelf, alleen als die al draait)

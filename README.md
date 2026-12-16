@@ -16,6 +16,7 @@ Gebruik: `UT2004Online.exe [opties] [-- extra game-argumenten]`
 | `--mod-dir <pad>` | Map van de mod (standaard de map boven `launcher\`). |
 | `--no-update` | Sla de update-controle over; ook via omgevingsvariabele `UT2004ONLINE_NO_UPDATE=1`. |
 | `+connect_lobby <id>` | Join deze Steam-lobby (ook `--connect-lobby <id>`). Zie "Direct een lobby in". |
+| `--host` | Host meteen een server met een Steam-lobby. Opties: `--map`, `--gametype`, `--max-players`, `--name`, `--friends-only`. Zie "Direct hosten". |
 | `--test` | Windowed, `-nosound`, game start geminimaliseerd zonder focus te stelen. |
 | `--windowed` | Start in een venster. |
 | `--dry-run` | Toon de commandoregel en stop zonder de game te starten. |
@@ -28,7 +29,7 @@ De launcher is een venster-programma: er opent nooit een console- of Terminalven
 venster-programma; wil je dat wel, gebruik dan `start /wait` (cmd) of `| Out-Host` (PowerShell).
 
 Fouten verschijnen in een meldingvenster en in `logs\launcher.log`. Er komt geen venster bij `--test`, `--dry-run`, omgeleide uitvoer of
-`UT2004ONLINE_NO_DIALOGS=1`. Exitcodes: `0` goed, `1` onverwachte fout, `2` game niet gevonden, `3` game start niet; anders de exitcode van de game.
+`UT2004ONLINE_NO_DIALOGS=1`. Exitcodes: `0` goed, `1` onverwachte fout, `2` game niet gevonden, `3` game start niet, `4` UT2004 draait al (bij `+connect_lobby` of `--host`); anders de exitcode van de game.
 
 De game krijgt `-ini=`, `-userini=` en `-log=` naar de state-map. Bij de eerste start worden `UT2004.ini` en `User.ini` uit
 `<mod>\config\` gekopieerd (als ze bestaan). Argumenten na `--` gaan ongewijzigd naar de game.
@@ -70,10 +71,28 @@ Lobbies van een andere modversie staan er grijs in en zijn niet te joinen.
 3. Zodra het hoofdmenu geladen is, verbindt de game vanzelf met de host.
 
 Lukt het niet (andere versie, lobby weg, server vol of nog niet klaar, andere game, geen Steam, Steam antwoordt niet), dan volgt een melding met de reden.
-De game start daarna in het hoofdmenu, zonder te joinen. De melding sluit na 30 s vanzelf.
+De game start daarna in het hoofdmenu, zonder te joinen. De melding sluit na 30 s vanzelf. Draait UT2004 al, dan start er geen tweede game (exitcode `4`).
 
 Bij een zelf-update gaat de opdracht gewoon mee naar de nieuwe launcher. Steam kan de launcher niet zelf met `+connect_lobby` starten: AppID 480 is
 Spacewar. "Join game" in de vriendenlijst werkt dus als de game al draait, en anders via TwoFly of deze opdrachtregel.
+
+### Direct hosten: `--host`
+
+`UT2004Online.exe --host --map CTF-FaceClassic --max-players 8 --name "Vrijdagavond" --friends-only`
+
+| Optie | Betekenis |
+|---|---|
+| `--map <naam>` | Map uit `Maps\` (met of zonder `.ut2`). Standaard `DM-Rankin`, of een map die bij `--gametype` hoort. |
+| `--gametype <type>` | `DM`, `TDM`, `CTF`, `ICTF`, `ONS`, `AS`, `BR`, `DOM`, `VCTF`, `MUT`, `LMS`, `INV`, de volle naam (`DeathMatch`) of `Pakket.Klasse`. Standaard wat bij de map hoort (`CTF-...` = Capture the Flag), anders DeathMatch. |
+| `--max-players <n>` | 2 t/m 32, standaard 8. |
+| `--name <naam>` | Servernaam, 1 t/m 40 tekens, zonder `"` en `\`. Standaard de naam uit de game. Geldt alleen voor deze server. |
+| `--friends-only` | Lobby alleen voor je Steam-vrienden. |
+
+- De launcher maakt de lobby voordat de game start. Joinen kan pas als de server echt draait (`ready=1`). Sluit je de game of ga je terug naar het hoofdmenu, dan is de lobby weg.
+- Zonder Steam, of als Steam geen lobby maakt, start een gewone LAN-server. Een melding zegt dat.
+- Klopt een optie niet of bestaat de map niet, dan volgt een melding en start de game in het hoofdmenu.
+- `--host` samen met `+connect_lobby` kan niet; ook dan volgt een melding en het hoofdmenu.
+- Bij `--host` en `+connect_lobby` slaat de launcher de intro over, alleen voor die start.
 
 ## Spelersnaam
 

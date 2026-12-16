@@ -7,6 +7,10 @@ public sealed class Options
     /// <summary>+connect_lobby / --connect-lobby: de waarde zoals opgegeven (kan ongeldig of null zijn; zie <see cref="StartActions"/>).</summary>
     public string? ConnectLobby;
     public bool HasConnectLobby;
+    /// <summary>--host en zijn opties, zoals opgegeven ("" = waarde ontbrak); <see cref="HostSettings"/> controleert ze.</summary>
+    public bool Host, FriendsOnly;
+    public string? HostMap, HostGameType, HostMaxPlayers, HostName;
+    public bool HasHostOptions => FriendsOnly || HostMap != null || HostGameType != null || HostMaxPlayers != null || HostName != null;
     public List<string> PassThrough { get; } = new();
 
     public static Options Parse(string[] args)
@@ -42,6 +46,12 @@ public sealed class Options
                 case "--no-update": o.NoUpdate = true; break;
                 case "--no-steam": o.NoSteam = true; break;
                 case "+connect_lobby": case "--connect-lobby": o.HasConnectLobby = true; o.ConnectLobby = Value(); break;
+                case "--host": o.Host = true; break;
+                case "--map": o.HostMap = Value() ?? ""; break;
+                case "--gametype": o.HostGameType = Value() ?? ""; break;
+                case "--max-players": o.HostMaxPlayers = Value() ?? ""; break;
+                case "--name": o.HostName = Value() ?? ""; break;
+                case "--friends-only": o.FriendsOnly = true; break;
                 case "--steam-check": o.SteamCheck = true; break;
                 case "--version": o.ShowVersion = true; break;
                 case "--help": case "-h": case "-?": o.Help = true; break;

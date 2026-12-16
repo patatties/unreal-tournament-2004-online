@@ -23,17 +23,19 @@ De game zelf weet niets van Steam.
 
 ## Opdrachten van de launcher
 
-De launcher kan al iets doen voordat de game draait (`+connect_lobby <id>`). De game start dan gewoon, zonder URL op de opdrachtregel, en hoort het bij zijn eerste `HELLO`.
+De launcher kan al iets doen voordat de game draait (`+connect_lobby <id>` of `--host`). De game start dan gewoon, zonder URL op de opdrachtregel, en hoort het bij zijn eerste `HELLO`.
 Na `WELCOME` en `STATUS` volgt dan meteen:
 
 - `JOINED ...` als de lobby al gejoind is (`STATUS` zegt al `role=client`). De game verbindt zoals na een gewone `JOIN`. Dit komt één keer, ook bij een later nieuw level.
+- `OPEN url=... name=...` bij `--host`. De game opent die URL als listen server en geeft hem deze naam (leeg = de naam uit de game). Met Steam bestaat de lobby dan al
+  (`role=host`, `ready=0`); hij wordt `ready=1` bij de eerste `SERVER port=...`, net als bij `HOST`. Zonder Steam is `role=none` en draait de server alleen op het LAN.
 - `ERROR code=start msg=...` als het niet lukte. De speler heeft dan ook al een melding van de launcher gezien.
 
 Hetzelfde geldt voor een join-verzoek uit Steam dat binnenkomt als er even geen game-verbinding is (menu nog niet geladen, levelwissel).
-Meldt de game zich niet binnen 3 minuten, dan verlaat de sidecar de lobby.
+Meldt de game zich niet binnen 3 minuten (bij `--host`: draait de server dan nog niet), dan verlaat de sidecar de lobby.
 
-Waarom niet met `127.0.0.1:<poort>` als eerste game-argument: draait er al een UT2004-venster, dan stuurt de game die URL daarheen en stopt hij zelf.
-En zonder hoofdmenu is er geen `UT2004OnlineSteamInteraction`, dus geen uitnodigingen, `LEAVE` of `SERVER`.
+Waarom niet met `127.0.0.1:<poort>` als eerste game-argument: draait er al een UT2004-venster, dan stuurt de nieuwe game zijn opdrachtregel daarheen en
+stopt hij zelf; met een URL zou de lopende game zijn potje verlaten. En zonder hoofdmenu is er geen `UT2004OnlineSteamInteraction`, dus geen uitnodigingen, `LEAVE` of `SERVER`.
 
 ## Regelformaat
 
@@ -75,6 +77,7 @@ En zonder hoofdmenu is er geen `UT2004OnlineSteamInteraction`, dus geen uitnodig
 | `HOSTING` | `lobby`, `ready` |
 | `LOBBY` | `id`, `host`, `name`, `map`, `gametype`, `players`, `max`, `version` (modversie), `proto`, `ok` (1 = compatibel), `ready` (server draait), `members`, `mine` (eigen lobby) |
 | `JOINED` | `port` (de game doet `open 127.0.0.1:<port>`), `lobby`, `host` |
+| `OPEN` | `url`, `name`: listen server starten (launcher-optie `--host`), één keer |
 | `INVITED` | `lobby`, `from`: er is een Steam-uitnodiging binnengekomen. De UI toont "Uitnodiging aannemen" |
 | `MEMBER` | `name`, `joined` (1/0), `members` |
 | `LOBBYCLOSED` | `reason`: de host is weg. De client verlaat de lobby |
@@ -137,6 +140,9 @@ AppID 480 wordt door veel games gedeeld. Daarom gebruiken we vaste keys en filte
 |---|---|
 | `UT2004ONLINE_STEAM=off` of `--no-steam` | Geen Steam. De sidecar draait wel en meldt `steam=0 reason=Steam niet actief (uitgezet)` |
 | `UT2004ONLINE_STEAM_FAKE=1` | Nep-Steam met demo-lobbies, één daarvan met een andere versie (alleen voor tests en screenshots) |
+
+`tests\RelayHarness --launcher-e2e` draait twee complete launchers op een nep-Steamnetwerk, elk met een echte game: de ene met `--host`, de andere met
+`+connect_lobby <id>`.
 
 `tests\RelayHarness` laat twee sidecars op een nep-Steamnetwerk met elkaar praten. Zo kunnen twee echte game-instanties via client-relay → nep-transport → host-relay met elkaar verbinden.
 

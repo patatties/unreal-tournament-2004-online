@@ -80,7 +80,7 @@ public class ConnectLobbyTests
     private static List<string> Connect(Sidecar s, string lobby, bool menu = true)
     {
         using var msg = new CapturedMessages();
-        StartActions.Apply(Options.Parse(["+connect_lobby", lobby]), s, menu, NoLog);
+        StartActions.Apply(Options.Parse(["+connect_lobby", lobby]), s, menu, _ => true, NoLog);
         return msg.All;
     }
 

@@ -47,6 +47,7 @@ public sealed class Sidecar : IDisposable
     private Action? _opTimedOut;
     private bool _joinedPending;      // JOINED nog niet bij een game afgeleverd (menu nog niet geladen of levelwissel)
     private string? _errorPending;    // ERROR voor de eerste game-verbinding
+    private string? _openPending;     // OPEN (--host) voor de eerste game-verbinding
     private long _gameDeadline;       // de game moet zich melden (0 = niet van toepassing)
     private SidecarRole _role;
     private HostRelay? _hostRelay;
@@ -208,6 +209,7 @@ public sealed class Sidecar : IDisposable
             _gameDeadline = 0;
             const string msg = "de game reageerde niet op tijd; de Steam-lobby is verlaten";
             LeaveCurrent("de game heeft zich niet op tijd gemeld");
+            _openPending = null;
             if (Broadcast(Error("timeout", msg))) Broadcast(StatusLine()); else _errorPending = Error("timeout", msg);
         }
     }
@@ -229,6 +231,30 @@ public sealed class Sidecar : IDisposable
         }));
         return tcs.Task;
     }
+
+    /// <summary>Lobby maken voordat de game start (--host). Niet joinbaar tot de game zijn listen server meldt (SERVER).</summary>
+    public Task<StartResult> HostAsync(HostSettings h)
+    {
+        var tcs = new TaskCompletionSource<StartResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _work.Enqueue(() =>
+        {
+            _serverInfo[LobbyMeta.KeyMap] = h.Map;
+            _serverInfo[LobbyMeta.KeyGameType] = h.GameName;
+            _serverInfo[LobbyMeta.KeyMaxPlayers] = h.MaxPlayers.ToString();
+            _serverInfo[LobbyMeta.KeyPlayers] = "0";
+            if (h.ServerName != null) _serverInfo[LobbyMeta.KeyName] = h.ServerName;
+            Host(null, h.FriendsOnly ? LobbyVisibility.FriendsOnly : LobbyVisibility.Public, h.MaxPlayers, (code, msg) =>
+            {
+                if (code == null) StartGameDeadline();
+                tcs.TrySetResult(new(code, msg));
+            });
+        });
+        return tcs.Task;
+    }
+
+    /// <summary>De game opent deze map-URL zodra hij zich meldt (listen server van --host), met deze servernaam.</summary>
+    public void SetStartUrl(string url, string? serverName) =>
+        _work.Enqueue(() => _openPending = ControlProtocol.Format("OPEN", ("url", url), ("name", serverName)));
 
     /// <summary>Melding die de game bij zijn eerste verbinding toont (Steam-pagina), naast het venster van de launcher.</summary>
     public void SetStartError(string msg) => _work.Enqueue(() => _errorPending = Error("start", msg));
@@ -269,6 +295,7 @@ public sealed class Sidecar : IDisposable
                     return;
                 }
                 c.Authenticated = true;
+                if (_errorPending != null || _openPending != null || _joinedPending) _log.Info("De game is verbonden met de sidecar; opdracht van de launcher doorgegeven.");
                 Send(c, ControlProtocol.Format("WELCOME", ("version", ControlProtocol.Version), ("steam", _steam.IsAvailable),
                     ("name", _steam.PersonaName), ("proto", LobbyMeta.Proto), ("modver", _modVersion)));
                 Send(c, StatusLine());
@@ -294,6 +321,7 @@ public sealed class Sidecar : IDisposable
     private void DeliverPending(Client c)
     {
         if (_errorPending != null) { Send(c, _errorPending); _errorPending = null; }
+        if (_openPending != null) { Send(c, _openPending); _openPending = null; }
         if (_joinedPending && _role == SidecarRole.Client) { SendJoined(() => { Send(c, JoinedLine()); return !c.Closed; }); }
     }
 
@@ -319,18 +347,20 @@ public sealed class Sidecar : IDisposable
         ("lobby", _lobby), ("role", _role.ToString().ToLowerInvariant()), ("members", _lobby != 0 ? _steam.GetNumLobbyMembers(_lobby) : 0),
         ("relayport", _clientRelay?.LocalPort ?? 0), ("ready", _serverPort > 0), ("proto", LobbyMeta.Proto));
 
-    private void Host(Client? c, LobbyVisibility vis, int max)
+    private void Host(Client? c, LobbyVisibility vis, int max, Action<string?, string?>? done = null)
     {
-        if (!RequireSteam(c)) return;
+        void Fail(string code, string msg) { if (done != null) done(code, msg); else Reply(c, Error(code, msg)); }
+
+        if (done == null && !RequireSteam(c)) return;
         if (_role == SidecarRole.Host && _lobby != 0) { Reply(c, ControlProtocol.Format("HOSTING", ("lobby", _lobby), ("ready", _serverPort > 0))); return; }
         LeaveCurrent("nieuwe host-lobby");
         max = Math.Clamp(max, 2, 64);
-        int op = BeginOp(() => Reply(c, Error("timeout", "Steam antwoordt niet (lobby maken)")));
+        int op = BeginOp(() => Fail("timeout", "Steam antwoordt niet"));
         _steam.CreateLobby(vis, max, (lobby, err) =>
         {
             if (op != _op) { if (lobby != 0) _steam.LeaveLobby(lobby); return; } // te laat: niet laten rondzwerven
             EndOp();
-            if (lobby == 0) { Reply(c, Error("create", err ?? "lobby maken mislukt")); return; }
+            if (lobby == 0) { Fail("create", err ?? "lobby maken mislukt"); return; }
             _lobby = lobby;
             _role = SidecarRole.Host;
             _hostId = _steam.LocalSteamId;
@@ -344,6 +374,7 @@ public sealed class Sidecar : IDisposable
             _log.Info($"Steam-lobby {lobby} gemaakt ({vis}); wacht op listen server.");
             Broadcast(ControlProtocol.Format("HOSTING", ("lobby", lobby), ("ready", _serverPort > 0)));
             Broadcast(StatusLine());
+            done?.Invoke(null, null);
         });
     }
 
@@ -352,7 +383,13 @@ public sealed class Sidecar : IDisposable
         int port = m.GetInt("port");
         foreach (var k in new[] { LobbyMeta.KeyName, LobbyMeta.KeyMap, LobbyMeta.KeyGameType, LobbyMeta.KeyPlayers, LobbyMeta.KeyMaxPlayers })
             if (m.Values.TryGetValue(k, out var v)) _serverInfo[k] = v;
+        bool wasReady = _serverPort > 0;
         _serverPort = port is > 0 and < 65536 ? port : 0;
+        if (_role == SidecarRole.Host && _serverPort > 0)
+        {
+            _gameDeadline = 0;
+            if (!wasReady) _log.Info($"Listen server draait op poort {_serverPort}; lobby {_lobby} is joinbaar (ready=1).");
+        }
         ApplyServerInfo();
         Reply(c, ControlProtocol.Format("OK", ("cmd", "SERVER")));
     }
@@ -496,6 +533,7 @@ public sealed class Sidecar : IDisposable
         _lobby = 0;
         _hostId = 0;
         _role = SidecarRole.None;
+        _serverPort = 0; // een volgende host-lobby is pas ready als de game zijn server opnieuw meldt
         _joinedPending = false;
         _gameDeadline = 0;
     }
