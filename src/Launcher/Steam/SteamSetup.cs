@@ -29,12 +29,11 @@ public static class SteamSetup
         }
     }
 
-    public static Sidecar? Start(Options o, string dllDir, string modVersion, Log log)
+    public static Sidecar? Start(Options o, string dllDir, string modVersion, Log log, ISteamBackend? backend = null)
     {
-        ISteamBackend? backend = null;
         try
         {
-            backend = CreateBackend(o, dllDir, modVersion, log);
+            backend ??= CreateBackend(o, dllDir, modVersion, log);
             var s = new Sidecar(backend, modVersion, log);
             s.Start();
             return s;

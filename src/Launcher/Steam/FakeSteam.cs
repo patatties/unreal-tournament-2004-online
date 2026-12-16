@@ -96,6 +96,8 @@ public sealed class FakeSteamBackend : ISteamBackend, IPeerTransport
     public IPeerTransport Transport => this;
     public Dictionary<string, string?> RichPresence { get; } = new();
     public int InviteDialogsOpened { get; private set; }
+    /// <summary>Test: Steam antwoordt niet meer (lobby-resultaten blijven weg).</summary>
+    public bool Silent { get; set; }
 
     public event Action<ulong>? JoinRequested;
     public event Action<ulong, ulong>? InviteReceived;
@@ -103,6 +105,13 @@ public sealed class FakeSteamBackend : ISteamBackend, IPeerTransport
     public event Action<ulong>? SessionRequested;
 
     internal void Enqueue(Action a) => _pending.Enqueue(a);
+
+    /// <summary>Resultaat van een lobby-aanroep; bij <see cref="Silent"/> vastgehouden tot <see cref="ReleaseAnswers"/>.</summary>
+    private void Answer(Action a) { if (Silent) _heldAnswers.Enqueue(a); else Enqueue(a); }
+    private readonly ConcurrentQueue<Action> _heldAnswers = new();
+
+    /// <summary>Test: de vastgehouden antwoorden komen alsnog binnen (te laat).</summary>
+    public void ReleaseAnswers() { Silent = false; while (_heldAnswers.TryDequeue(out var a)) Enqueue(a); }
 
     public void RunFrame()
     {
@@ -121,7 +130,7 @@ public sealed class FakeSteamBackend : ISteamBackend, IPeerTransport
             l.Members.Add(LocalSteamId);
             _net.Lobbies[id] = l;
         }
-        Enqueue(() => done(id, null));
+        Answer(() => done(id, null));
     }
 
     public void RequestLobbyList(IReadOnlyList<KeyValuePair<string, string>> stringFilters, Action<IReadOnlyList<ulong>> done)
@@ -136,6 +145,13 @@ public sealed class FakeSteamBackend : ISteamBackend, IPeerTransport
                 .Select(l => l.Id).ToList();
         }
         Enqueue(() => done(ids));
+    }
+
+    public void RequestLobbyData(ulong lobby, Action<bool> done)
+    {
+        bool exists;
+        lock (_net.Lock) exists = _net.Lobbies.ContainsKey(lobby);
+        Answer(() => done(exists));
     }
 
     public void JoinLobby(ulong lobby, Action<bool, string?> done)
@@ -155,7 +171,7 @@ public sealed class FakeSteamBackend : ISteamBackend, IPeerTransport
         }
         if (err == null)
             foreach (var m in others) _net.Post(m, u => u.LobbyMemberChanged?.Invoke(lobby, LocalSteamId, true));
-        Enqueue(() => done(err == null, err));
+        Answer(() => done(err == null, err));
     }
 
     public void LeaveLobby(ulong lobby)

@@ -15,6 +15,7 @@ Gebruik: `UT2004Online.exe [opties] [-- extra game-argumenten]`
 | `--game-exe <pad>` | Exe-pad (absoluut of relatief aan de game-map). Standaard: `System64\UT2004.exe`, dan `System\UT2004.exe`. |
 | `--mod-dir <pad>` | Map van de mod (standaard de map boven `launcher\`). |
 | `--no-update` | Sla de update-controle over; ook via omgevingsvariabele `UT2004ONLINE_NO_UPDATE=1`. |
+| `+connect_lobby <id>` | Join deze Steam-lobby (ook `--connect-lobby <id>`). Zie "Direct een lobby in". |
 | `--test` | Windowed, `-nosound`, game start geminimaliseerd zonder focus te stelen. |
 | `--windowed` | Start in een venster. |
 | `--dry-run` | Toon de commandoregel en stop zonder de game te starten. |
@@ -59,6 +60,20 @@ Lobbies van een andere modversie staan er grijs in en zijn niet te joinen.
 - Test-hulpmiddelen:
   - `UT2004ONLINE_STEAM_FAKE=1` geeft nep-Steam met demo-lobbies;
   - `tests\RelayHarness` verbindt twee echte game-instanties via een nep-Steamnetwerk.
+
+### Direct een lobby in: `+connect_lobby <id>`
+
+`UT2004Online.exe +connect_lobby 109775240000000001`. Het nummer is de Steam-lobby-id (decimaal, 64 bits). Steam moet al draaien.
+
+1. De launcher haalt de lobbydata op en controleert `game`, `proto`, `ready` en of er plek is.
+2. Hij joint de lobby en zet de relay klaar, en start dan pas de game.
+3. Zodra het hoofdmenu geladen is, verbindt de game vanzelf met de host.
+
+Lukt het niet (andere versie, lobby weg, server vol of nog niet klaar, andere game, geen Steam, Steam antwoordt niet), dan volgt een melding met de reden.
+De game start daarna in het hoofdmenu, zonder te joinen. De melding sluit na 30 s vanzelf.
+
+Bij een zelf-update gaat de opdracht gewoon mee naar de nieuwe launcher. Steam kan de launcher niet zelf met `+connect_lobby` starten: AppID 480 is
+Spacewar. "Join game" in de vriendenlijst werkt dus als de game al draait, en anders via TwoFly of deze opdrachtregel.
 
 ## Spelersnaam
 

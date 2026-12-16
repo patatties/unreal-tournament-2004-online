@@ -23,7 +23,8 @@ public static class Program
     }
 
     /// <summary>De eigenlijke launcher, zonder console-instellingen (tests roepen hem in hun eigen proces aan).</summary>
-    internal static async Task<int> RunAsync(Options o, string[] args)
+    /// <param name="backend">Alleen voor tests: deze Steam-backend gebruiken in plaats van echte Steam.</param>
+    internal static async Task<int> RunAsync(Options o, string[] args, Steam.ISteamBackend? backend = null)
     {
         if (o.ShowVersion) { Console.WriteLine($"UT2004Online v{VersionString}"); return 0; }
         if (o.Help) { PrintHelp(); return 0; }
@@ -80,9 +81,10 @@ public static class Program
         }
 
         var workDir = Path.GetDirectoryName(gameExe)!;
+        bool menuActive = false;
         try
         {
-            GameIni.Prepare(new GameIniContext(state, workDir, gameDir, effectiveMod, Native.PrimaryDisplayResolution), log);
+            menuActive = GameIni.Prepare(new GameIniContext(state, workDir, gameDir, effectiveMod, Native.PrimaryDisplayResolution), log).MenuActive;
         }
         catch (Exception e) { log.Error($"Ini's samenvoegen mislukt (game start met de bestaande ini's): {e.Message}"); }
         var iniName = "UT2004.ini";
@@ -117,20 +119,22 @@ public static class Program
             Console.WriteLine($"[dry-run] cwd: {workDir}");
             Console.WriteLine($"[dry-run] env: __COMPAT_LAYER={compat}");
             Console.WriteLine($"[dry-run] steam: {(o.NoSteam ? "uit (--no-steam)" : "sidecar start bij het spelen; " + (Steam.SteamworksBackend.IsSteamProcessRunning() ? "Steam draait" : "Steam niet actief"))}");
+            if (o.HasConnectLobby) Console.WriteLine($"[dry-run] +connect_lobby: {(StartActions.TryParseLobbyId(o.ConnectLobby, out var lid) ? lid : "ongeldig lobbynummer")}");
             Console.WriteLine($"[dry-run] cmd: {cmd}");
             return 0;
         }
 
         // Steam-sidecar (fase 6): lobbies + relay, zolang de game draait. Zonder Steam: alleen "Steam niet actief" in de UI.
         var userIni = Path.Combine(state.Config, "User.ini");
-        using var sidecar = Steam.SteamSetup.Start(o, exeDir, VersionString, log);
+        using var sidecar = Steam.SteamSetup.Start(o, exeDir, VersionString, log, backend);
         Steam.SteamSetup.WriteLinkConfig(userIni, sidecar?.Port ?? 0, sidecar?.Token ?? "", log);
         // Eerste keer met Steam: spelersnaam = Steam-naam, maar alleen als de naam nog "Player" is.
         if (sidecar is { Steam.IsAvailable: true }) PlayerName.ApplySteamName(userIni, sidecar.Steam.PersonaName, log);
 
-        log.Info($"Start: {cmd}");
         try
         {
+            StartActions.Apply(o, sidecar, menuActive, log);
+            log.Info($"Start: {cmd}");
             Environment.SetEnvironmentVariable("__COMPAT_LAYER", compat); // erft alleen door naar de game
             // Eigen CreateProcess (geen ProcessStartInfo): de game heeft een eigen quoting nodig (zie Native.Quote).
             int code = Native.Run(gameExe, gameArgs, workDir, o.Test ? Native.SW_SHOWMINNOACTIVE : null);
@@ -252,6 +256,8 @@ public static class Program
           --game-dir <pad>   map met de UT2004-installatie (System\UT2004.exe)
           --game-exe <pad>   exe-pad (absoluut, of relatief aan game-dir)
           --mod-dir <pad>    map van de mod (standaard: ouder van launcher\)
+          +connect_lobby <id>  join deze Steam-lobby (ook --connect-lobby <id>). Lukt dat niet, dan volgt een
+                             melding en start de game in het hoofdmenu
           --no-update        sla de update-controle over (ook UT2004ONLINE_NO_UPDATE=1)
           --no-steam         geen Steam-sidecar (ook UT2004ONLINE_STEAM=off); LAN/internet werken gewoon
           --steam-check      controleer steam_api64.dll (en Steam zelf, alleen als die al draait)

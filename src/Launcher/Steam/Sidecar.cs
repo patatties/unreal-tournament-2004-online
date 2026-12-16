@@ -9,6 +9,9 @@ namespace UT2004Online.Steam;
 
 public enum SidecarRole { None, Host, Client }
 
+/// <summary>Uitkomst van een opdracht van de launcher: <see cref="Code"/> null = gelukt, anders een foutcode en een melding.</summary>
+public sealed record StartResult(string? Code, string? Message) { public bool Ok => Code == null; }
+
 /// <summary>
 /// Steam-sidecar in het launcherproces: regelprotocol voor de game (TCP 127.0.0.1), lobbies en de UDP-relay.
 /// Alle Steam-aanroepen en alle toestand lopen over één pomp-thread; TCP-threads zetten alleen regels in een wachtrij.
@@ -30,6 +33,7 @@ public sealed class Sidecar : IDisposable
     private readonly string _modVersion;
     private readonly TcpListener _listener;
     private readonly ConcurrentQueue<(Client? C, string Line)> _inbox = new();
+    private readonly ConcurrentQueue<Action> _work = new(); // opdrachten van de launcher zelf
     private readonly ConcurrentDictionary<int, Client> _clients = new();
     private readonly CancellationTokenSource _cts = new();
     private Thread? _pump, _accept;
@@ -38,6 +42,12 @@ public sealed class Sidecar : IDisposable
 
     // Toestand (alleen pomp-thread)
     private ulong _lobby, _hostId, _joining;
+    private int _op;                  // volgnummer van de lopende Steam-aanroep; een antwoord met een ouder nummer is te laat
+    private long _opDeadline;         // 0 = niets lopend
+    private Action? _opTimedOut;
+    private bool _joinedPending;      // JOINED nog niet bij een game afgeleverd (menu nog niet geladen of levelwissel)
+    private string? _errorPending;    // ERROR voor de eerste game-verbinding
+    private long _gameDeadline;       // de game moet zich melden (0 = niet van toepassing)
     private SidecarRole _role;
     private HostRelay? _hostRelay;
     private ClientRelay? _clientRelay;
@@ -54,6 +64,10 @@ public sealed class Sidecar : IDisposable
     public ClientRelay? ClientRelay => _clientRelay;
     /// <summary>Standaard gamepoort van een listen server, tot de game SERVER port= stuurt.</summary>
     public int DefaultGamePort { get; set; } = 7777;
+    /// <summary>Hoe lang we op Steam wachten bij het maken of joinen van een lobby (per aanroep).</summary>
+    public TimeSpan SteamTimeout { get; set; } = TimeSpan.FromSeconds(10);
+    /// <summary>Lobby uit de opdrachtregel: zo lang krijgt de game om zich te melden, anders verlaten we de lobby.</summary>
+    public TimeSpan GameTimeout { get; set; } = TimeSpan.FromMinutes(3);
 
     public Sidecar(ISteamBackend steam, string modVersion, Log? log = null, string? token = null)
     {
@@ -128,9 +142,12 @@ public sealed class Sidecar : IDisposable
         catch { Drop(c); }
     }
 
-    private void Broadcast(string line)
+    /// <summary>Naar alle game-verbindingen. False als er geen enkele is.</summary>
+    private bool Broadcast(string line)
     {
-        foreach (var c in _clients.Values) if (c.Authenticated) Send(c, line);
+        bool any = false;
+        foreach (var c in _clients.Values) if (c.Authenticated) { Send(c, line); any |= !c.Closed; }
+        return any;
     }
 
     /// <summary>Antwoord naar de vrager, of (bij events zonder vrager) naar alle game-verbindingen.</summary>
@@ -155,15 +172,66 @@ public sealed class Sidecar : IDisposable
     /// <summary>Eén ronde: commando's, Steam-callbacks, datagrams. Public voor tests die zonder thread willen pompen.</summary>
     public void PumpOnce()
     {
+        while (_work.TryDequeue(out var work)) work();
         while (_inbox.TryDequeue(out var item)) Handle(item.C, item.Line);
         _steam.RunFrame();
         _steam.Transport.Receive(OnPeerData);
+        CheckDeadlines();
         if (_hostRelay != null && Environment.TickCount64 - _lastPrune > 5000)
         {
             _lastPrune = Environment.TickCount64;
             foreach (var p in _hostRelay.Prune()) _steam.Transport.CloseSession(p);
         }
     }
+
+    /// <summary>Begin van een Steam-aanroep met antwoord later. Een eerdere, nog lopende aanroep vervalt.</summary>
+    private int BeginOp(Action timedOut)
+    {
+        _opDeadline = Environment.TickCount64 + (long)SteamTimeout.TotalMilliseconds;
+        _opTimedOut = timedOut;
+        return ++_op;
+    }
+
+    private void EndOp() { _op++; _opDeadline = 0; _opTimedOut = null; _joining = 0; }
+
+    private void CheckDeadlines()
+    {
+        long now = Environment.TickCount64;
+        if (_opDeadline != 0 && now > _opDeadline)
+        {
+            var timedOut = _opTimedOut;
+            EndOp();
+            timedOut?.Invoke();
+        }
+        if (_gameDeadline != 0 && now > _gameDeadline)
+        {
+            _gameDeadline = 0;
+            const string msg = "de game reageerde niet op tijd; de Steam-lobby is verlaten";
+            LeaveCurrent("de game heeft zich niet op tijd gemeld");
+            if (Broadcast(Error("timeout", msg))) Broadcast(StatusLine()); else _errorPending = Error("timeout", msg);
+        }
+    }
+
+    private void StartGameDeadline() => _gameDeadline = Environment.TickCount64 + (long)GameTimeout.TotalMilliseconds;
+
+    // --- Opdrachten van de launcher (voor de game draait) ----------------------------------------------------------
+    /// <summary>
+    /// Lobby joinen voordat de game start (+connect_lobby). Zelfde controles als JOIN uit de game. Na succes staat de relay klaar;
+    /// de game krijgt JOINED zodra hij zich meldt. Antwoordt altijd, uiterlijk na de Steam-timeouts.
+    /// </summary>
+    public Task<StartResult> JoinAsync(ulong lobby)
+    {
+        var tcs = new TaskCompletionSource<StartResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _work.Enqueue(() => Join(null, lobby, (code, msg) =>
+        {
+            if (code == null) StartGameDeadline();
+            tcs.TrySetResult(new(code, msg));
+        }));
+        return tcs.Task;
+    }
+
+    /// <summary>Melding die de game bij zijn eerste verbinding toont (Steam-pagina), naast het venster van de launcher.</summary>
+    public void SetStartError(string msg) => _work.Enqueue(() => _errorPending = Error("start", msg));
 
     private void SetHighResTimer(bool on)
     {
@@ -204,6 +272,7 @@ public sealed class Sidecar : IDisposable
                 Send(c, ControlProtocol.Format("WELCOME", ("version", ControlProtocol.Version), ("steam", _steam.IsAvailable),
                     ("name", _steam.PersonaName), ("proto", LobbyMeta.Proto), ("modver", _modVersion)));
                 Send(c, StatusLine());
+                DeliverPending(c);
                 break;
             case "STATUS": Reply(c, StatusLine()); break;
             case "PING": Reply(c, "PONG"); break;
@@ -220,6 +289,21 @@ public sealed class Sidecar : IDisposable
             default: Reply(c, Error("unknown", $"onbekend commando {m.Verb}")); break;
         }
     }
+
+    /// <summary>Wat er gebeurde voordat de game luisterde.</summary>
+    private void DeliverPending(Client c)
+    {
+        if (_errorPending != null) { Send(c, _errorPending); _errorPending = null; }
+        if (_joinedPending && _role == SidecarRole.Client) { SendJoined(() => { Send(c, JoinedLine()); return !c.Closed; }); }
+    }
+
+    private void SendJoined(Func<bool> send)
+    {
+        _joinedPending = !send();
+        if (!_joinedPending) _gameDeadline = 0;
+    }
+
+    private string JoinedLine() => ControlProtocol.Format("JOINED", ("port", _clientRelay?.LocalPort ?? 0), ("lobby", _lobby), ("host", _steam.GetFriendName(_hostId)));
 
     private static string Error(string code, string msg) => ControlProtocol.Format("ERROR", ("code", code), ("msg", msg));
 
@@ -241,8 +325,11 @@ public sealed class Sidecar : IDisposable
         if (_role == SidecarRole.Host && _lobby != 0) { Reply(c, ControlProtocol.Format("HOSTING", ("lobby", _lobby), ("ready", _serverPort > 0))); return; }
         LeaveCurrent("nieuwe host-lobby");
         max = Math.Clamp(max, 2, 64);
+        int op = BeginOp(() => Reply(c, Error("timeout", "Steam antwoordt niet (lobby maken)")));
         _steam.CreateLobby(vis, max, (lobby, err) =>
         {
+            if (op != _op) { if (lobby != 0) _steam.LeaveLobby(lobby); return; } // te laat: niet laten rondzwerven
+            EndOp();
             if (lobby == 0) { Reply(c, Error("create", err ?? "lobby maken mislukt")); return; }
             _lobby = lobby;
             _role = SidecarRole.Host;
@@ -294,54 +381,80 @@ public sealed class Sidecar : IDisposable
         });
     }
 
-    private void Join(Client? c, ulong id)
+    /// <summary>
+    /// De enige join-route: JOIN uit de game, een join-verzoek uit Steam en +connect_lobby van de launcher.
+    /// Eerst de metadata ophalen en controleren, dan pas joinen, en daarna nog eens controleren (de data kan veranderd zijn).
+    /// <paramref name="done"/>: alleen voor de launcher; (null, null) = gelukt, anders (code, melding).
+    /// </summary>
+    private void Join(Client? c, ulong id, Action<string?, string?>? done = null)
     {
-        if (!RequireSteam(c)) return;
+        void Fail(string code, string msg)
+        {
+            _log.Info($"Joinen van lobby {id} gaat niet door ({code}): {msg}");
+            if (done != null) done(code, msg); else Reply(c, Error(code, msg));
+        }
+
+        if (!_steam.IsAvailable) { Fail("nosteam", string.IsNullOrEmpty(_steam.UnavailableReason) ? "Steam niet actief" : _steam.UnavailableReason); return; }
         if (id == _lobby && _role == SidecarRole.Client && _clientRelay != null)
         {
-            Reply(c, ControlProtocol.Format("JOINED", ("port", _clientRelay.LocalPort), ("lobby", id), ("host", _steam.GetFriendName(_hostId))));
+            if (c != null) Send(c, JoinedLine()); else SendJoined(() => Broadcast(JoinedLine()));
+            done?.Invoke(null, null);
             return;
         }
-        if (id == _lobby && _role == SidecarRole.Host) { Reply(c, Error("self", "dit is je eigen lobby")); return; }
-        if (_joining != 0) { Reply(c, Error("busy", "bezig met joinen")); return; }
+        if (id == _lobby && _role == SidecarRole.Host) { Fail("self", "dit is je eigen lobby"); return; }
+        if (_joining != 0) { Fail("busy", "bezig met joinen"); return; }
 
-        // Vooraf: lobbydata die we al kennen (uit de lijst). Andere versie = nooit joinen.
-        var proto = _steam.GetLobbyData(id, LobbyMeta.KeyProto);
-        if (proto.Length > 0 && !LobbyMeta.IsCompatible(proto))
+        void TimedOut() => Fail("timeout", "Steam antwoordt niet; probeer het later nog eens");
+        int op = BeginOp(TimedOut);
+        _joining = id;
+        _steam.RequestLobbyData(id, exists =>
         {
-            Reply(c, Error("incompatible", LobbyMeta.IncompatibleMessage(_steam.GetLobbyData(id, LobbyMeta.KeyModVersion), proto)));
+            if (op != _op) return;
+            var problem = exists ? CheckLobby(id) : ("gone", "deze lobby bestaat niet meer");
+            if (problem is { } p) { EndOp(); Fail(p.Code, p.Msg); return; }
+
+            LeaveCurrent("andere lobby");
+            if (c != null || done == null) Reply(c, ControlProtocol.Format("JOINING", ("lobby", id)));
+            op = BeginOp(TimedOut);
+            _steam.JoinLobby(id, (ok, err) => Joined(id, op, ok, err, Fail, done));
+        });
+    }
+
+    /// <summary>Mag je deze lobby in, volgens de metadata? Null = ja.</summary>
+    private (string Code, string Msg)? CheckLobby(ulong id)
+    {
+        var l = LobbyInfo.From(id, k => _steam.GetLobbyData(id, k), _steam.GetNumLobbyMembers(id));
+        if (l.Game != LobbyMeta.GameId) return ("wronggame", "dit is geen lobby van Unreal Tournament 2004 Online");
+        if (!l.Compatible) return ("incompatible", LobbyMeta.IncompatibleMessage(l.ModVersion, l.Proto));
+        if (!l.Ready) return ("join", "de host is nog niet klaar (geen server actief)");
+        if (l.MaxPlayers > 0 && l.Players >= l.MaxPlayers) return ("full", $"de server is vol ({l.Players}/{l.MaxPlayers} spelers)");
+        return null;
+    }
+
+    private void Joined(ulong id, int op, bool ok, string? err, Action<string, string> fail, Action<string?, string?>? done)
+    {
+        if (op != _op) { if (ok && id != _lobby) _steam.LeaveLobby(id); return; } // te laat
+        EndOp();
+        if (!ok) { fail("join", err ?? "joinen mislukt"); return; }
+        var problem = CheckLobby(id);
+        var owner = _steam.GetLobbyOwner(id);
+        if (problem == null && (owner == 0 || owner == _steam.LocalSteamId)) problem = ("join", "geen host in deze lobby");
+        if (problem is { } p)
+        {
+            _steam.LeaveLobby(id);
+            fail(p.Code, p.Msg);
             return;
         }
-        LeaveCurrent("andere lobby");
-        _joining = id;
-        Reply(c, ControlProtocol.Format("JOINING", ("lobby", id)));
-        _steam.JoinLobby(id, (ok, err) =>
-        {
-            _joining = 0;
-            if (!ok) { Reply(c, Error("join", err ?? "joinen mislukt")); return; }
-            var p = _steam.GetLobbyData(id, LobbyMeta.KeyProto);
-            string? problem = null;
-            if (_steam.GetLobbyData(id, LobbyMeta.KeyGame) != LobbyMeta.GameId) problem = "geen UT2004-lobby";
-            else if (!LobbyMeta.IsCompatible(p)) problem = LobbyMeta.IncompatibleMessage(_steam.GetLobbyData(id, LobbyMeta.KeyModVersion), p);
-            else if (_steam.GetLobbyData(id, LobbyMeta.KeyReady) != "1") problem = "de host is nog niet klaar (geen server actief)";
-            var owner = _steam.GetLobbyOwner(id);
-            if (problem == null && (owner == 0 || owner == _steam.LocalSteamId)) problem = "geen host in deze lobby";
-            if (problem != null)
-            {
-                _steam.LeaveLobby(id);
-                Reply(c, Error(problem.StartsWith("Andere") ? "incompatible" : "join", problem));
-                return;
-            }
-            _lobby = id;
-            _role = SidecarRole.Client;
-            _hostId = owner;
-            _steam.Transport.AcceptSession(owner); // antwoorden van de host meteen toelaten
-            _clientRelay = new ClientRelay(_steam.Transport, owner, _log);
-            _steam.SetRichPresence("connect", $"+connect_lobby {id}");
-            _log.Info($"In lobby {id} (host {owner}); game moet verbinden met 127.0.0.1:{_clientRelay.LocalPort}.");
-            Broadcast(ControlProtocol.Format("JOINED", ("port", _clientRelay.LocalPort), ("lobby", id), ("host", _steam.GetFriendName(owner))));
-            Broadcast(StatusLine());
-        });
+        _lobby = id;
+        _role = SidecarRole.Client;
+        _hostId = owner;
+        _steam.Transport.AcceptSession(owner); // antwoorden van de host meteen toelaten
+        _clientRelay = new ClientRelay(_steam.Transport, owner, _log);
+        _steam.SetRichPresence("connect", $"+connect_lobby {id}");
+        _log.Info($"In lobby {id} (host {owner}); game moet verbinden met 127.0.0.1:{_clientRelay.LocalPort}.");
+        SendJoined(() => Broadcast(JoinedLine()));
+        Broadcast(StatusLine());
+        done?.Invoke(null, null);
     }
 
     private void Invite(Client? c, string arg)
@@ -383,6 +496,8 @@ public sealed class Sidecar : IDisposable
         _lobby = 0;
         _hostId = 0;
         _role = SidecarRole.None;
+        _joinedPending = false;
+        _gameDeadline = 0;
     }
 
     // --- Steam-events (pomp-thread, uit RunFrame) -------------------------------------------------------------------
@@ -411,7 +526,8 @@ public sealed class Sidecar : IDisposable
         else if (_role == SidecarRole.Client && user == _hostId)
         {
             LeaveCurrent("host is weg");
-            Broadcast(ControlProtocol.Format("LOBBYCLOSED", ("reason", "host heeft de lobby verlaten")));
+            if (!Broadcast(ControlProtocol.Format("LOBBYCLOSED", ("reason", "host heeft de lobby verlaten"))))
+                _errorPending = Error("gone", "de host heeft de lobby intussen verlaten");
             Broadcast(StatusLine());
         }
     }

@@ -48,6 +48,7 @@ var int    FriendSerial;
 
 var float  RetryIn, ServerUpdateIn;
 var bool   bWasServer, bWasClient;
+var float  ClientIdle;    // zo lang client in een lobby, maar niet (meer) verbonden of aan het verbinden
 
 var localized string NotActiveText, NoLauncherText, ConnectingText, HostReadyText, HostWaitText;
 
@@ -188,12 +189,22 @@ function Tick(float DeltaTime)
 	}
 	else if (Role == "client")
 	{
-		if (Lvl.NetMode == NM_Client)
-			bWasClient = true;
-		else if (bWasClient && Lvl.NetMode == NM_Standalone && !Lvl.IsPendingConnection())
+		if (Lvl.NetMode == NM_Client || Lvl.IsPendingConnection())
 		{
-			bWasClient = false;
-			Leave();
+			if (Lvl.NetMode == NM_Client)
+				bWasClient = true;
+			ClientIdle = 0;
+		}
+		else if (Lvl.NetMode == NM_Standalone)
+		{
+			// Verbinden nooit gelukt (bv. server net gestopt): na 15 s ook uit de lobby.
+			ClientIdle += DeltaTime;
+			if (bWasClient || ClientIdle > 15.0)
+			{
+				bWasClient = false;
+				ClientIdle = 0;
+				Leave();
+			}
 		}
 	}
 }
@@ -437,6 +448,7 @@ function HandleLine(string Line)
 		Role = "client";
 		RelayPort = int(Val(Line, "port"));
 		bWasClient = false;
+		ClientIdle = 0;
 		InviteLobby = "";
 		LastMessage = "Verbinden met" @ Val(Line, "host") @ "via Steam...";
 		Serial++;

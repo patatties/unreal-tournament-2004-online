@@ -21,6 +21,20 @@ De game zelf weet niets van Steam.
 - Er mogen maximaal 8 verbindingen tegelijk open zijn.
 - De eerste regel van de game moet `HELLO <token> 1` zijn. Bij een verkeerd token antwoordt de sidecar `ERROR code=auth` en sluit hij de verbinding.
 
+## Opdrachten van de launcher
+
+De launcher kan al iets doen voordat de game draait (`+connect_lobby <id>`). De game start dan gewoon, zonder URL op de opdrachtregel, en hoort het bij zijn eerste `HELLO`.
+Na `WELCOME` en `STATUS` volgt dan meteen:
+
+- `JOINED ...` als de lobby al gejoind is (`STATUS` zegt al `role=client`). De game verbindt zoals na een gewone `JOIN`. Dit komt één keer, ook bij een later nieuw level.
+- `ERROR code=start msg=...` als het niet lukte. De speler heeft dan ook al een melding van de launcher gezien.
+
+Hetzelfde geldt voor een join-verzoek uit Steam dat binnenkomt als er even geen game-verbinding is (menu nog niet geladen, levelwissel).
+Meldt de game zich niet binnen 3 minuten, dan verlaat de sidecar de lobby.
+
+Waarom niet met `127.0.0.1:<poort>` als eerste game-argument: draait er al een UT2004-venster, dan stuurt de game die URL daarheen en stopt hij zelf.
+En zonder hoofdmenu is er geen `UT2004OnlineSteamInteraction`, dus geen uitnodigingen, `LEAVE` of `SERVER`.
+
 ## Regelformaat
 
 - Eén bericht per regel, afgesloten met LF (CRLF wordt ook geaccepteerd). De tekenset is Latin-1. Een regel is maximaal 1000 tekens.
@@ -78,11 +92,19 @@ Foutcodes:
 | `self` | Je probeert je eigen lobby te joinen |
 | `busy` | Er loopt al een join |
 | `incompatible` | Andere modversie of ander protocol: **er wordt nooit gejoind** |
-| `join` | Joinen mislukt: lobby vol, weg of nog niet klaar |
+| `gone` | De lobby bestaat niet meer, of de host is intussen weg |
+| `full` | De server is vol |
+| `wronggame` | Geen lobby van deze game |
+| `join` | Joinen mislukt: host nog niet klaar, of Steam weigert |
+| `timeout` | Steam antwoordt niet (10 s per aanroep), of de game meldde zich niet op tijd |
+| `start` | Een opdracht van de launcher is mislukt; `msg` zegt waarom |
 | `nolobby` | Je zit niet in een lobby |
 | `invite` | Uitnodigen mislukt |
 
 Een `GameLobbyJoinRequested` uit Steam (vriendenlijst → "Join game") en `+connect_lobby <id>` uit rich presence lopen via dezelfde join-route als `JOIN`. De game krijgt dan gewoon `JOINING`/`JOINED`.
+
+Elke join gaat in deze volgorde: lobbydata ophalen (`RequestLobbyData`), `game`, `proto`, `ready` en aantal spelers controleren, `JoinLobby`, en daarna
+dezelfde controle nog eens. Een antwoord van Steam dat na de timeout komt, wordt teruggedraaid (lobby weer verlaten).
 
 ## Lobby-metadata (Steam)
 
