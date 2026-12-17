@@ -42,6 +42,9 @@ using MapViewOfFileEx_t = LPVOID(WINAPI*)(HANDLE, DWORD, DWORD, DWORD, SIZE_T, L
 using UnmapViewOfFile_t = BOOL(WINAPI*)(LPCVOID);
 using CreateDirectoryW_t = BOOL(WINAPI*)(LPCWSTR, LPSECURITY_ATTRIBUTES);
 using CreateDirectoryA_t = BOOL(WINAPI*)(LPCSTR, LPSECURITY_ATTRIBUTES);
+using MoveFileW_t = BOOL(WINAPI*)(LPCWSTR, LPCWSTR);
+using MoveFileExW_t = BOOL(WINAPI*)(LPCWSTR, LPCWSTR, DWORD);
+using DeleteFileW_t = BOOL(WINAPI*)(LPCWSTR);
 
 template <typename T> T Resolve(const char* name) {
     return reinterpret_cast<T>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), name));
@@ -71,6 +74,9 @@ MapViewOfFileEx_t oMapViewOfFileEx = nullptr;
 UnmapViewOfFile_t oUnmapViewOfFile = nullptr;
 CreateDirectoryW_t oCreateDirectoryW = nullptr;
 CreateDirectoryA_t oCreateDirectoryA = nullptr;
+MoveFileW_t oMoveFileW = nullptr;
+MoveFileExW_t oMoveFileExW = nullptr;
+DeleteFileW_t oDeleteFileW = nullptr;
 
 std::wstring WidenA(const char* s) {
     if (!s) return L"";
@@ -328,6 +334,31 @@ BOOL WINAPI hCreateDirectoryW(LPCWSTR name, LPSECURITY_ATTRIBUTES sa) {
     }
     return oCreateDirectoryW(name, sa);
 }
+BOOL WINAPI hMoveFileW(LPCWSTR from, LPCWSTR to) {
+    if (Active()) {
+        std::wstring rf, rt;
+        bool hasF = ResolvePhysical(from, rf);
+        bool hasT = PrepareWrite(to, rt);
+        return oMoveFileW(hasF ? rf.c_str() : from, hasT ? rt.c_str() : to);
+    }
+    return oMoveFileW(from, to);
+}
+BOOL WINAPI hMoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags) {
+    if (Active()) {
+        std::wstring rf, rt;
+        bool hasF = ResolvePhysical(from, rf);
+        bool hasT = PrepareWrite(to, rt);
+        return oMoveFileExW(hasF ? rf.c_str() : from, hasT ? rt.c_str() : to, flags);
+    }
+    return oMoveFileExW(from, to, flags);
+}
+BOOL WINAPI hDeleteFileW(LPCWSTR name) {
+    if (Active()) {
+        std::wstring r;
+        if (ResolvePhysical(name, r)) return oDeleteFileW(r.c_str());
+    }
+    return oDeleteFileW(name);
+}
 BOOL WINAPI hCreateDirectoryA(LPCSTR name, LPSECURITY_ATTRIBUTES sa) {
     if (Active() && name) {
         std::wstring w = WidenA(name);
@@ -425,6 +456,9 @@ void InstallHooks() {
     oUnmapViewOfFile = Resolve<UnmapViewOfFile_t>("UnmapViewOfFile");
     oCreateDirectoryW = Resolve<CreateDirectoryW_t>("CreateDirectoryW");
     oCreateDirectoryA = Resolve<CreateDirectoryA_t>("CreateDirectoryA");
+    oMoveFileW = Resolve<MoveFileW_t>("MoveFileW");
+    oMoveFileExW = Resolve<MoveFileExW_t>("MoveFileExW");
+    oDeleteFileW = Resolve<DeleteFileW_t>("DeleteFileW");
 
     struct HookDef { const char* name; void* fn; };
     const HookDef hooks[] = {
@@ -443,6 +477,7 @@ void InstallHooks() {
         {"FindNextFileW", (void*)hFindNextFileW}, {"FindNextFileA", (void*)hFindNextFileA},
         {"FindClose", (void*)hFindClose},
         {"CreateDirectoryW", (void*)hCreateDirectoryW}, {"CreateDirectoryA", (void*)hCreateDirectoryA},
+        {"MoveFileW", (void*)hMoveFileW}, {"MoveFileExW", (void*)hMoveFileExW}, {"DeleteFileW", (void*)hDeleteFileW},
     };
     // Explicitly proven modules: the game exe (main) and the engine/Core modules that do package I/O.
     const wchar_t* mods[] = { nullptr, L"Core.dll", L"Engine.dll" };
