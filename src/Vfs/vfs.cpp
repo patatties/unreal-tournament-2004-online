@@ -24,11 +24,12 @@ struct BinHeader {
     uint32_t format;
     uint32_t partIndex;
     uint32_t partCount;
-    uint32_t indexLength;   // part 0: bytes of index after this header
+    uint32_t reserved0;     // keep 8-byte fields aligned
+    uint64_t indexLength;   // part 0: bytes of index after this header
     uint64_t dataSize;      // raw data bytes in this part
     uint64_t dataOffset;    // file offset where data starts
     uint8_t binId[32];
-    uint8_t reserved[56];
+    uint8_t reserved[48];
 };
 static_assert(sizeof(BinHeader) == kBinHeaderSize, "BinHeader size");
 struct IdxHeader {
