@@ -177,6 +177,13 @@ public sealed unsafe class SteamworksBackend : ISteamBackend, IPeerTransport
             case SteamNative.CB_LobbyInvite:
                 InviteReceived?.Invoke(*(ulong*)(p + 8), *(ulong*)p);
                 break;
+            case SteamNative.CB_LobbyDataUpdate:
+            {
+                // LobbyDataUpdate_t: lobby @0, lid @8 (= lobby als het om de lobby zelf gaat), gelukt @16.
+                ulong lobby = *(ulong*)p, member = *(ulong*)(p + 8);
+                if (lobby == member && _dataRequests.Remove(lobby, out var done)) done(p[16] != 0);
+                break;
+            }
             case SteamNative.CB_LobbyChatUpdate:
             {
                 ulong lobby = *(ulong*)p, user = *(ulong*)(p + 8);
@@ -204,7 +211,7 @@ public sealed unsafe class SteamworksBackend : ISteamBackend, IPeerTransport
         [SteamNative.CB_GameRichPresenceJoinRequested] = ("GameRichPresenceJoinRequested_t", 264),
         [SteamNative.CB_LobbyInvite] = ("LobbyInvite_t", 24),
         [SteamNative.CB_LobbyEnter] = ("LobbyEnter_t", 24),
-        [505] = ("LobbyDataUpdate_t", 24),
+        [SteamNative.CB_LobbyDataUpdate] = ("LobbyDataUpdate_t", 24),
         [SteamNative.CB_LobbyChatUpdate] = ("LobbyChatUpdate_t", 32),
         [SteamNative.CB_LobbyMatchList] = ("LobbyMatchList_t", 4),
         [SteamNative.CB_LobbyCreated] = ("LobbyCreated_t", 16),
@@ -278,13 +285,35 @@ public sealed unsafe class SteamworksBackend : ISteamBackend, IPeerTransport
         });
     }
 
+    private readonly Dictionary<ulong, Action<bool>> _dataRequests = new();
+
+    public void RequestLobbyData(ulong lobby, Action<bool> done)
+    {
+        _dataRequests[lobby] = done;
+        if (_n.RequestLobbyData(_mm, lobby) == 0 && _dataRequests.Remove(lobby)) done(false);
+    }
+
+    /// <summary>EChatRoomEnterResponse als tekst voor de speler.</summary>
+    internal static string JoinRefusedText(uint response) => response switch
+    {
+        2 => "deze lobby bestaat niet meer",
+        3 => "je mag deze lobby niet in",
+        4 => "de lobby is vol",
+        6 => "je bent uit deze lobby verbannen",
+        7 or 9 => "je Steam-account heeft een beperking en mag niet joinen",
+        10 => "iemand in de lobby heeft jou geblokkeerd",
+        11 => "er zit iemand in de lobby die jij geblokkeerd hebt",
+        15 => "te veel pogingen achter elkaar; wacht even",
+        _ => $"Steam weigert de lobby (code {response})",
+    };
+
     public void JoinLobby(ulong lobby, Action<bool, string?> done)
     {
         Track(_n.JoinLobby(_mm, lobby), (b, failed) =>
         {
             if (b == null) { done(false, "Steam: joinen mislukt (IO)"); return; }
             uint response = BitConverter.ToUInt32(b, 16); // LobbyEnter_t.m_EChatRoomEnterResponse
-            done(response == 1, response == 1 ? null : $"Steam: lobby weigert (code {response})");
+            done(response == 1, response == 1 ? null : JoinRefusedText(response));
         });
     }
 

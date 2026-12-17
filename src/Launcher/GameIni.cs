@@ -73,6 +73,43 @@ public static class GameIni
         return new(sys.Path, user.Path, sys.Created, user.Created, menu, notes);
     }
 
+    private const string LauncherSection = "UT2004Online.Launcher", IntroKey = "IntroMap";
+    public const string NoIntroMap = "NoIntro.ut2"; // hoort bij de game
+
+    /// <summary>
+    /// Het introfilmpje voor deze ene start overslaan (+connect_lobby, --host): de speler wil meteen de server op. De oude waarde blijft in de
+    /// ini staan, zodat <see cref="RestoreIntro"/> hem ook na een crash terugzet. De game bewaart onze sectie als hij de ini herschrijft.
+    /// </summary>
+    public static void SkipIntro(string ini, Log log)
+    {
+        try
+        {
+            if (!File.Exists(ini)) return;
+            var d = IniDocument.Load(ini);
+            var map = d.Get("URL", "LocalMap");
+            if (string.IsNullOrEmpty(map) || map.Equals(NoIntroMap, StringComparison.OrdinalIgnoreCase)) return;
+            d.Set(LauncherSection, IntroKey, map);
+            d.Set("URL", "LocalMap", NoIntroMap);
+            d.Save(ini);
+        }
+        catch (Exception e) { log.Warn($"Intro overslaan lukt niet: {e.Message}"); }
+    }
+
+    /// <summary>Zet de intro terug na <see cref="SkipIntro"/>; doet niets als er niets over te zetten valt.</summary>
+    public static void RestoreIntro(string ini, Log log)
+    {
+        try
+        {
+            if (!File.Exists(ini)) return;
+            var d = IniDocument.Load(ini);
+            if (d.Get(LauncherSection, IntroKey) is not { Length: > 0 } map) return;
+            d.Set("URL", "LocalMap", map);
+            d.Set(LauncherSection, IntroKey, "");
+            d.Save(ini);
+        }
+        catch (Exception e) { log.Warn($"Intro terugzetten lukt niet: {e.Message}"); }
+    }
+
     private static (string Path, bool Created) PrepareOne(GameIniContext c, Log log, List<string> notes,
         string name, string baseName, string templateName, Action<IniDocument, bool> launcherKeys)
     {

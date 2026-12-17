@@ -11,6 +11,7 @@
 //   dan gaat elke 5 s "SERVER port= map= ..." naar de sidecar.
 // - Terug in het menu na host of client te zijn geweest: LEAVE.
 // - Event JOINED port=N: "open 127.0.0.1:N" (de sidecar-relay).
+// - Event OPEN url=... name=...: launcher-optie --host, open de listen server.
 //
 // Alleen client-side; hoort niet in ServerPackages.
 // ============================================================================
@@ -48,6 +49,9 @@ var int    FriendSerial;
 
 var float  RetryIn, ServerUpdateIn;
 var bool   bWasServer, bWasClient;
+var string HostName;      // servernaam van --host, gezet zodra de listen server draait
+var bool   bEverLinked;
+var float  ClientIdle;    // zo lang client in een lobby, maar niet (meer) verbonden of aan het verbinden
 
 var localized string NotActiveText, NoLauncherText, ConnectingText, HostReadyText, HostWaitText;
 
@@ -94,6 +98,9 @@ function EnsureLink()
 		return;
 	PC = ViewportOwner.Actor;
 	if (PC == None || PC.Level == None)
+		return;
+	// Het introlevel (CinematicGame) gaat vanzelf over in Entry. Een OPEN of JOINED die daar binnenkomt, raakt bij die wissel kwijt.
+	if (!bEverLinked && PC.Level.Game != None && PC.Level.Game.IsA('CinematicGame'))
 		return;
 	Link = PC.Spawn(class'UT2004OnlineSteamLink');
 	if (Link == None)
@@ -164,7 +171,15 @@ function Tick(float DeltaTime)
 			EnsureLink();
 		}
 	}
-	if (!bLinked || Lvl == None)
+	if (Lvl == None)
+		return;
+	if (HostName != "" && Lvl.NetMode == NM_ListenServer && Lvl.Game != None && Lvl.Game.GameReplicationInfo != None)
+	{
+		// Niet in de ini bewaren: geldt alleen voor deze server.
+		Lvl.Game.GameReplicationInfo.ServerName = HostName;
+		HostName = "";
+	}
+	if (!bLinked)
 		return;
 
 	// Host: listen server melden; terug in het menu = lobby sluiten.
@@ -188,12 +203,22 @@ function Tick(float DeltaTime)
 	}
 	else if (Role == "client")
 	{
-		if (Lvl.NetMode == NM_Client)
-			bWasClient = true;
-		else if (bWasClient && Lvl.NetMode == NM_Standalone && !Lvl.IsPendingConnection())
+		if (Lvl.NetMode == NM_Client || Lvl.IsPendingConnection())
 		{
-			bWasClient = false;
-			Leave();
+			if (Lvl.NetMode == NM_Client)
+				bWasClient = true;
+			ClientIdle = 0;
+		}
+		else if (Lvl.NetMode == NM_Standalone)
+		{
+			// Verbinden nooit gelukt (bv. server net gestopt): na 15 s ook uit de lobby.
+			ClientIdle += DeltaTime;
+			if (bWasClient || ClientIdle > 15.0)
+			{
+				bWasClient = false;
+				ClientIdle = 0;
+				Leave();
+			}
 		}
 	}
 }
@@ -361,6 +386,7 @@ function HandleLine(string Line)
 	{
 	case "WELCOME":
 		bLinked = true;
+		bEverLinked = true;
 		bSteamOn = Val(Line, "steam") == "1";
 		PersonaName = Val(Line, "name");
 		Proto = Val(Line, "proto");
@@ -437,10 +463,18 @@ function HandleLine(string Line)
 		Role = "client";
 		RelayPort = int(Val(Line, "port"));
 		bWasClient = false;
+		ClientIdle = 0;
 		InviteLobby = "";
 		LastMessage = "Verbinden met" @ Val(Line, "host") @ "via Steam...";
 		Serial++;
 		TravelToRelay(RelayPort);
+		return;
+
+	case "OPEN":
+		HostName = Val(Line, "name");
+		LastMessage = "Server starten...";
+		Serial++;
+		OpenServer(Val(Line, "url"));
 		return;
 
 	case "INVITED":
@@ -498,6 +532,17 @@ function HandleLine(string Line)
 		return;
 	}
 	Serial++;
+}
+
+// Zoals de knop LISTEN op de Host Game-pagina (UT2K4GamePageMP.StartGame).
+function OpenServer(string URL)
+{
+	if (URL == "" || ViewportOwner == None || ViewportOwner.Actor == None)
+		return;
+	log("UT2004Online: listen server starten:" @ URL, 'UT2004Online');
+	if (GUIController(ViewportOwner.GUIController) != None)
+		GUIController(ViewportOwner.GUIController).CloseAll(false, true);
+	ViewportOwner.Actor.ClientTravel(URL, TRAVEL_Absolute, false);
 }
 
 function TravelToRelay(int Port)

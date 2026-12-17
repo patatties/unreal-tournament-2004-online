@@ -148,6 +148,14 @@ public static class Native
         finally { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowW(string cls, string? title);
+
+    /// <summary>
+    /// Draait er al een UT2004-venster? Dan stuurt een tweede UT2004.exe zijn opdrachtregel daarheen (WM_COPYDATA) en stopt meteen.
+    /// Zelfde zoekgebied als de game: het eigen bureaublad.
+    /// </summary>
+    public static bool IsGameWindowOpen() => FindWindowW("UT2004UnrealWWindowsViewportWindow", null) != 0;
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DEVMODE
     {

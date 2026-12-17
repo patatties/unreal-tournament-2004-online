@@ -11,6 +11,24 @@ public static class Program
     public static async Task<int> Main(string[] args)
     {
         var o = Options.Parse(args);
+        if (o.ShowVersion || o.Help || o.SteamCheck || o.DryRun || o.Test) ConsoleOutput.AttachToParent();
+        UserMessage.Quiet = UserMessage.ShouldBeQuiet(o, ConsoleOutput.IsRedirected, Environment.GetEnvironmentVariable("UT2004ONLINE_NO_DIALOGS"));
+        try { return await RunAsync(o, args); }
+        catch (Exception e)
+        {
+            // Zonder console zou een onverwachte fout anders onzichtbaar zijn (bv. Documenten niet beschrijfbaar).
+            UserMessage.Fatal(new Log(null, echo: true), $"De launcher is gestopt door een onverwachte fout:\n{e.GetType().Name}: {e.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>Vervangbaar voor tests.</summary>
+    internal static Func<bool> GameAlreadyRunning { get; set; } = Native.IsGameWindowOpen;
+
+    /// <summary>De eigenlijke launcher, zonder console-instellingen (tests roepen hem in hun eigen proces aan).</summary>
+    /// <param name="backend">Alleen voor tests: deze Steam-backend gebruiken in plaats van echte Steam.</param>
+    internal static async Task<int> RunAsync(Options o, string[] args, Steam.ISteamBackend? backend = null)
+    {
         if (o.ShowVersion) { Console.WriteLine($"UT2004Online v{VersionString}"); return 0; }
         if (o.Help) { PrintHelp(); return 0; }
 
@@ -24,6 +42,14 @@ public static class Program
         var exeDir = Path.GetDirectoryName(exePath)!;
         if (o.SteamCheck) return SteamCheck(exeDir, log);
         Updater.CleanOld(exeDir, log);
+
+        if ((o.HasConnectLobby || o.Host) && !o.DryRun && GameAlreadyRunning())
+        {
+            UserMessage.Fatal(log, "Unreal Tournament 2004 draait al.\n\n" + (o.Host
+                ? "Host in de game zelf met Steam: Host, of sluit de game eerst."
+                : "Kies de lobby in de game zelf onder Steam: Lobbies, of sluit de game eerst."));
+            return 4;
+        }
 
         var cfg = GameLocator.LoadConfig(state);
         var modRoot = GameLocator.ResolveModRoot(o, exeDir);
@@ -56,15 +82,25 @@ public static class Program
                 Console.WriteLine($"[dry-run] {msg}");
                 gameExe = Path.Combine(gameDir, GameLocator.ExeCandidates[0]);
             }
-            else { log.Error(msg); Console.Error.WriteLine(msg); return 2; }
+            else
+            {
+                log.Error(msg);
+                if (!o.Test) Console.Error.WriteLine(msg); // --test echoot het log al
+                UserMessage.Fatal(log, GameLocator.NotFoundMessage(gameDir));
+                return 2;
+            }
         }
 
         var workDir = Path.GetDirectoryName(gameExe)!;
+        // De engine zoekt maps in ..\Maps vanuit zijn eigen map.
+        bool mapExists(string map) => File.Exists(Path.Combine(workDir, "..", "Maps", map + ".ut2"));
+        bool menuActive = false;
         try
         {
-            GameIni.Prepare(new GameIniContext(state, workDir, gameDir, effectiveMod, Native.PrimaryDisplayResolution), log);
+            menuActive = GameIni.Prepare(new GameIniContext(state, workDir, gameDir, effectiveMod, Native.PrimaryDisplayResolution), log).MenuActive;
         }
         catch (Exception e) { log.Error($"Ini's samenvoegen mislukt (game start met de bestaande ini's): {e.Message}"); }
+        GameIni.RestoreIntro(Path.Combine(state.Config, "UT2004.ini"), log); // na een crash
         var iniName = "UT2004.ini";
         if (o.Test)
         {
@@ -121,20 +157,25 @@ public static class Program
             Console.WriteLine($"[dry-run] env: __COMPAT_LAYER={compat}");
             Console.WriteLine($"[dry-run] steam: {(o.NoSteam ? "uit (--no-steam)" : "sidecar start bij het spelen; " + (Steam.SteamworksBackend.IsSteamProcessRunning() ? "Steam draait" : "Steam niet actief"))}");
             Console.WriteLine($"[dry-run] vfs: {(vfs ? $"{vfsDll} (exe {vfsExe})" : "uit")}");
+            if (o.HasConnectLobby) Console.WriteLine($"[dry-run] +connect_lobby: {(StartActions.TryParseLobbyId(o.ConnectLobby, out var lid) ? lid : "ongeldig lobbynummer")}");
+            if (o.Host) Console.WriteLine($"[dry-run] --host: {(HostSettings.TryCreate(o, mapExists, out var herr) is { } hs ? $"{hs.Url} naam={hs.ServerName ?? "(uit de game)"} {(hs.FriendsOnly ? "alleen vrienden" : "openbaar")}" : "ongeldig: " + herr)}");
             Console.WriteLine($"[dry-run] cmd: {cmd}");
             return 0;
         }
 
         // Steam-sidecar (fase 6): lobbies + relay, zolang de game draait. Zonder Steam: alleen "Steam niet actief" in de UI.
         var userIni = Path.Combine(state.Config, "User.ini");
-        using var sidecar = Steam.SteamSetup.Start(o, exeDir, VersionString, log);
+        using var sidecar = Steam.SteamSetup.Start(o, exeDir, VersionString, log, backend);
         Steam.SteamSetup.WriteLinkConfig(userIni, sidecar?.Port ?? 0, sidecar?.Token ?? "", log);
         // Eerste keer met Steam: spelersnaam = Steam-naam, maar alleen als de naam nog "Player" is.
         if (sidecar is { Steam.IsAvailable: true }) PlayerName.ApplySteamName(userIni, sidecar.Steam.PersonaName, log);
 
-        log.Info($"Start: {cmd}");
+        var gameIni = Path.Combine(state.Config, iniName);
         try
         {
+            if ((o.HasConnectLobby || o.Host) && mapExists("NoIntro")) GameIni.SkipIntro(gameIni, log);
+            StartActions.Apply(o, sidecar, menuActive, mapExists, log);
+            log.Info($"Start: {cmd}");
             Environment.SetEnvironmentVariable("__COMPAT_LAYER", compat); // erft alleen door naar de game
             // Eigen CreateProcess (geen ProcessStartInfo): de game heeft een eigen quoting nodig (zie Native.Quote).
             int code = Native.Run(gameExe, gameArgs, workDir, o.Test ? Native.SW_SHOWMINNOACTIVE : null,
@@ -142,9 +183,14 @@ public static class Program
             log.Info($"Game afgesloten, exitcode {code}.");
             return code;
         }
-        catch (Exception e) { log.Error($"Starten mislukt: {e.Message}"); return 3; }
+        catch (Exception e)
+        {
+            UserMessage.Fatal(log, $"Unreal Tournament 2004 kan niet gestart worden.\n\n{gameExe}\n{e.Message}");
+            return 3;
+        }
         finally
         {
+            GameIni.RestoreIntro(gameIni, log);
             // Oude poort mag niet blijven staan (een later los gestarte game zou anders een vreemde poort proberen).
             if (sidecar != null) Steam.SteamSetup.WriteLinkConfig(userIni, 0, "", log);
             sidecar?.Dispose();       // eerst lobby verlaten en relays dicht ...
@@ -191,15 +237,41 @@ public static class Program
             if (Updater.SwapExe(exePath, v.LauncherExe, log))
             {
                 log.Info("Nieuwe launcher geplaatst; herstart.");
-                Environment.SetEnvironmentVariable("UT2004ONLINE_JUST_UPDATED", "1");
-                var psi = new ProcessStartInfo(exePath) { UseShellExecute = false };
-                foreach (var a in args) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi)!;
-                p.WaitForExit();
-                return p.ExitCode;
+                return Restart(exePath, args);
             }
         }
         return null;
+    }
+
+    /// <summary>Herstart na een zelf-update: alle argumenten ongewijzigd door, en geen consolevenster.</summary>
+    internal static ProcessStartInfo RestartInfo(string exePath, string[] args, bool redirect)
+    {
+        var psi = new ProcessStartInfo(exePath)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            // Een venster-programma erft omgeleide uitvoer niet vanzelf: dan zelf doorgeven.
+            RedirectStandardOutput = redirect,
+            RedirectStandardError = redirect,
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["UT2004ONLINE_JUST_UPDATED"] = "1";
+        return psi;
+    }
+
+    private static int Restart(string exePath, string[] args)
+    {
+        bool redirect = ConsoleOutput.IsRedirected;
+        using var p = Process.Start(RestartInfo(exePath, args, redirect))!;
+        if (redirect)
+        {
+            var copy = Task.WhenAll(
+                p.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()),
+                p.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError()));
+            try { copy.Wait(); } catch { /* lezer weg: de game blijft gewoon draaien */ }
+        }
+        p.WaitForExit();
+        return p.ExitCode;
     }
 
     /// <summary>
@@ -227,6 +299,15 @@ public static class Program
           --game-dir <pad>   map met de UT2004-installatie (System\UT2004.exe)
           --game-exe <pad>   exe-pad (absoluut, of relatief aan game-dir)
           --mod-dir <pad>    map van de mod (standaard: ouder van launcher\)
+          +connect_lobby <id>  join deze Steam-lobby (ook --connect-lobby <id>). Lukt dat niet, dan volgt een
+                             melding en start de game in het hoofdmenu
+          --host             host meteen een server met een Steam-lobby (zonder Steam: alleen LAN)
+            --map <naam>         standaard DM-Rankin, of een map die bij --gametype hoort
+            --gametype <type>    standaard wat bij de map hoort, anders DeathMatch. DM, TDM, CTF, ICTF, ONS, AS, BR,
+                                 DOM, VCTF, MUT, LMS, INV of Pakket.Klasse
+            --max-players <n>    2 t/m 32, standaard 8
+            --name <naam>        servernaam (max. 40 tekens), standaard die van de game
+            --friends-only       lobby alleen voor je Steam-vrienden
           --no-update        sla de update-controle over (ook UT2004ONLINE_NO_UPDATE=1)
           --no-steam         geen Steam-sidecar (ook UT2004ONLINE_STEAM=off); LAN/internet werken gewoon
           --steam-check      controleer steam_api64.dll (en Steam zelf, alleen als die al draait)

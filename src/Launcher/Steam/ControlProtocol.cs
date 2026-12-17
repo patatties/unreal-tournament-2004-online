@@ -67,7 +67,7 @@ public static class ControlProtocol
                 IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
                 _ => v.ToString() ?? "",
             };
-            sb.Append(' ').Append(k).Append('=').Append(Escape(val, k is "msg" or "reason" ? MaxText : MaxValue));
+            sb.Append(' ').Append(k).Append('=').Append(Escape(val, k is "msg" or "reason" or "url" ? MaxText : MaxValue));
         }
         var line = sb.ToString();
         return line.Length > MaxLine ? line[..MaxLine] : line;

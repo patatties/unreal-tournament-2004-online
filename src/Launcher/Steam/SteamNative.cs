@@ -78,6 +78,7 @@ internal sealed unsafe class SteamNative
     public readonly delegate* unmanaged[Cdecl]<nint, int, void> AddRequestLobbyListResultCountFilter;
     public readonly delegate* unmanaged[Cdecl]<nint, int, ulong> GetLobbyByIndex;
     public readonly delegate* unmanaged[Cdecl]<nint, ulong, ulong> JoinLobby;
+    public readonly delegate* unmanaged[Cdecl]<nint, ulong, byte> RequestLobbyData;
     public readonly delegate* unmanaged[Cdecl]<nint, ulong, void> LeaveLobby;
     public readonly delegate* unmanaged[Cdecl]<nint, ulong, byte*, byte*> GetLobbyData;
     public readonly delegate* unmanaged[Cdecl]<nint, ulong, byte*, byte*, byte> SetLobbyData;
@@ -146,6 +147,7 @@ internal sealed unsafe class SteamNative
         AddRequestLobbyListResultCountFilter = (delegate* unmanaged[Cdecl]<nint, int, void>)E("SteamAPI_ISteamMatchmaking_AddRequestLobbyListResultCountFilter");
         GetLobbyByIndex = (delegate* unmanaged[Cdecl]<nint, int, ulong>)E("SteamAPI_ISteamMatchmaking_GetLobbyByIndex");
         JoinLobby = (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)E("SteamAPI_ISteamMatchmaking_JoinLobby");
+        RequestLobbyData = (delegate* unmanaged[Cdecl]<nint, ulong, byte>)E("SteamAPI_ISteamMatchmaking_RequestLobbyData");
         LeaveLobby = (delegate* unmanaged[Cdecl]<nint, ulong, void>)E("SteamAPI_ISteamMatchmaking_LeaveLobby");
         GetLobbyData = (delegate* unmanaged[Cdecl]<nint, ulong, byte*, byte*>)E("SteamAPI_ISteamMatchmaking_GetLobbyData");
         SetLobbyData = (delegate* unmanaged[Cdecl]<nint, ulong, byte*, byte*, byte>)E("SteamAPI_ISteamMatchmaking_SetLobbyData");
@@ -187,6 +189,7 @@ internal sealed unsafe class SteamNative
         "SteamAPI_ISteamMatchmaking_CreateLobby", "SteamAPI_ISteamMatchmaking_RequestLobbyList", "SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter",
         "SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter", "SteamAPI_ISteamMatchmaking_AddRequestLobbyListResultCountFilter",
         "SteamAPI_ISteamMatchmaking_GetLobbyByIndex", "SteamAPI_ISteamMatchmaking_JoinLobby", "SteamAPI_ISteamMatchmaking_LeaveLobby",
+        "SteamAPI_ISteamMatchmaking_RequestLobbyData",
         "SteamAPI_ISteamMatchmaking_GetLobbyData", "SteamAPI_ISteamMatchmaking_SetLobbyData", "SteamAPI_ISteamMatchmaking_SetLobbyJoinable",
         "SteamAPI_ISteamMatchmaking_GetLobbyOwner", "SteamAPI_ISteamMatchmaking_GetNumLobbyMembers", "SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex",
         "SteamAPI_ISteamMatchmaking_InviteUserToLobby", "SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog", "SteamAPI_ISteamFriends_SetRichPresence",

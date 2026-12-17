@@ -36,6 +36,8 @@ public interface ISteamBackend : IDisposable
 
     void CreateLobby(LobbyVisibility visibility, int maxMembers, Action<ulong, string?> done);
     void RequestLobbyList(IReadOnlyList<KeyValuePair<string, string>> stringFilters, Action<IReadOnlyList<ulong>> done);
+    /// <summary>Metadata ophalen van een lobby waar je niet in zit (bv. uit +connect_lobby). False = de lobby bestaat niet (meer).</summary>
+    void RequestLobbyData(ulong lobby, Action<bool> done);
     void JoinLobby(ulong lobby, Action<bool, string?> done);
     void LeaveLobby(ulong lobby);
 
@@ -73,6 +75,7 @@ public sealed class UnavailableSteamBackend(string reason) : ISteamBackend, IPee
     public void RunFrame() { }
     public void CreateLobby(LobbyVisibility visibility, int maxMembers, Action<ulong, string?> done) => done(0, UnavailableReason);
     public void RequestLobbyList(IReadOnlyList<KeyValuePair<string, string>> stringFilters, Action<IReadOnlyList<ulong>> done) => done(Array.Empty<ulong>());
+    public void RequestLobbyData(ulong lobby, Action<bool> done) => done(false);
     public void JoinLobby(ulong lobby, Action<bool, string?> done) => done(false, UnavailableReason);
     public void LeaveLobby(ulong lobby) { }
     public string GetLobbyData(ulong lobby, string key) => "";
