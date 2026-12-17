@@ -2,7 +2,7 @@
   "id": "unreal-tournament-2004",
   "title": "Unreal Tournament 2004",
   "type": "mod",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "requires_vanilla": {
     "files": ["System/UT2004.exe", "System/Core.u", "System/Engine.u", "Maps/DM-Rankin.ut2"],
     "sha256": {

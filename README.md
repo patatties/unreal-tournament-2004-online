@@ -101,6 +101,10 @@ Spacewar. "Join game" in de vriendenlijst werkt dus als de game al draait, en an
 Draait Steam bij de eerste start en staat de naam in `User.ini` (`[DefaultPlayer] Name=`) nog op `Player` (of leeg), dan neemt de launcher de Steam-naam over
 (alleen ASCII, max. 20 tekens, geen `? " % \ [ ] =` e.d.). Een naam die je zelf koos blijft altijd staan.
 
+## v0.3.2: kaartcontrole onder VFS
+
+In de VFS-repack staan de vanilla-maps in de `.bins` en niet op schijf. De launcher las bij `--host --map <naam>` en bij de intro-skip (`NoIntro`) `..\Maps\<naam>.ut2` op schijf, vond niets en weigerde elke geldige map ("de map DM-Rankin staat niet in deze UT2004-installatie"), waarna de game in het hoofdmenu startte. De launcher leest nu de mapnamen uit de vanilla-index van `.bin` deel 0 (`src/Launcher/VfsIndex.cs`) en controleert daartegen; zonder VFS blijft de bestaande schijfcontrole gelden.
+
 ## VFS voor de repack (v0.3.0)
 
 De privé-repack pakt vanilla niet meer uit. De `.bin`-delen bevatten de bestanden ruw (ongcomprimeerd);

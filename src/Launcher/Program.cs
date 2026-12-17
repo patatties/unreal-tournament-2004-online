@@ -92,8 +92,13 @@ public static class Program
         }
 
         var workDir = Path.GetDirectoryName(gameExe)!;
-        // De engine zoekt maps in ..\Maps vanuit zijn eigen map.
-        bool mapExists(string map) => File.Exists(Path.Combine(workDir, "..", "Maps", map + ".ut2"));
+        // De engine zoekt maps in ..\Maps vanuit zijn eigen map. In de VFS-repack staan de maps in de .bins;
+        // vul hieronder vfsMaps, dan controleert mapExists in de index in plaats van op schijf.
+        HashSet<string>? vfsMaps = null;
+        string MapNameOnly(string m) => m.EndsWith(".ut2", StringComparison.OrdinalIgnoreCase) ? m[..^4] : m;
+        bool mapExists(string map) => vfsMaps != null
+            ? vfsMaps.Contains(MapNameOnly(map))
+            : File.Exists(Path.Combine(workDir, "..", "Maps", map + ".ut2"));
         bool menuActive = false;
         try
         {
@@ -138,6 +143,7 @@ public static class Program
                 log.Error(m); Console.Error.WriteLine(m); return 3;
             }
             log.Info($"VFS: exe {vfsExe}, dll {vfsDll}, root {gameDir}, mod {effectiveMod}, state {state.Root}");
+            vfsMaps = VfsIndex.ReadMapNames(vfsExe, log);
             Environment.SetEnvironmentVariable("UT2004VFS_EXE", vfsExe);
             Environment.SetEnvironmentVariable("UT2004VFS_ROOT", gameDir);
             Environment.SetEnvironmentVariable("UT2004VFS_MOD", effectiveMod);
