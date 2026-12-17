@@ -86,6 +86,29 @@ public static class Program
         }
         var gameArgs = GameLocator.BuildArgs(o, state, iniName: iniName);
 
+        // VFS (repack): vanilla-bestanden worden rechtstreeks uit de .bins gelezen door ut2004vfs.dll in het game-proces.
+        var vfsExe = o.VfsExe ?? Environment.GetEnvironmentVariable("UT2004ONLINE_VFS_EXE");
+        var vfsDll = o.VfsDll ?? Environment.GetEnvironmentVariable("UT2004ONLINE_VFS_DLL");
+        bool vfs = !string.IsNullOrWhiteSpace(vfsExe) || !string.IsNullOrWhiteSpace(vfsDll);
+        if (vfs)
+        {
+            if (string.IsNullOrWhiteSpace(vfsExe) || string.IsNullOrWhiteSpace(vfsDll))
+            { log.Error("VFS onvolledig: geef zowel --vfs-exe als --vfs-dll."); return 3; }
+            vfsExe = Path.GetFullPath(vfsExe);
+            vfsDll = Path.GetFullPath(vfsDll);
+            if (!File.Exists(vfsExe) || !File.Exists(vfsDll))
+            {
+                var m = $"VFS-bestanden ontbreken: exe {(File.Exists(vfsExe) ? "ok" : "ONTBREEKT")}, dll {(File.Exists(vfsDll) ? "ok" : "ONTBREEKT")} ({vfsDll}).";
+                log.Error(m); Console.Error.WriteLine(m); return 3;
+            }
+            log.Info($"VFS: exe {vfsExe}, dll {vfsDll}, root {gameDir}, mod {effectiveMod}, state {state.Root}");
+            Environment.SetEnvironmentVariable("UT2004VFS_EXE", vfsExe);
+            Environment.SetEnvironmentVariable("UT2004VFS_ROOT", gameDir);
+            Environment.SetEnvironmentVariable("UT2004VFS_MOD", effectiveMod);
+            Environment.SetEnvironmentVariable("UT2004VFS_STATE", state.Root);
+            Environment.SetEnvironmentVariable("UT2004VFS_LOG", Path.Combine(state.Logs, "vfs.log"));
+        }
+
         // DPI: 3374 is niet DPI-aware en een extern manifest wordt genegeerd (fase 1). Compat-laag alleen voor het child-proces.
         var compat = Native.AppendCompatLayer(Environment.GetEnvironmentVariable("__COMPAT_LAYER"));
         var cmd = Native.CommandLine(gameExe, gameArgs);
@@ -97,6 +120,7 @@ public static class Program
             Console.WriteLine($"[dry-run] cwd: {workDir}");
             Console.WriteLine($"[dry-run] env: __COMPAT_LAYER={compat}");
             Console.WriteLine($"[dry-run] steam: {(o.NoSteam ? "uit (--no-steam)" : "sidecar start bij het spelen; " + (Steam.SteamworksBackend.IsSteamProcessRunning() ? "Steam draait" : "Steam niet actief"))}");
+            Console.WriteLine($"[dry-run] vfs: {(vfs ? $"{vfsDll} (exe {vfsExe})" : "uit")}");
             Console.WriteLine($"[dry-run] cmd: {cmd}");
             return 0;
         }
@@ -113,7 +137,8 @@ public static class Program
         {
             Environment.SetEnvironmentVariable("__COMPAT_LAYER", compat); // erft alleen door naar de game
             // Eigen CreateProcess (geen ProcessStartInfo): de game heeft een eigen quoting nodig (zie Native.Quote).
-            int code = Native.Run(gameExe, gameArgs, workDir, o.Test ? Native.SW_SHOWMINNOACTIVE : null);
+            int code = Native.Run(gameExe, gameArgs, workDir, o.Test ? Native.SW_SHOWMINNOACTIVE : null,
+                injectDll: vfs ? vfsDll : null, log: m => log.Info(m));
             log.Info($"Game afgesloten, exitcode {code}.");
             return code;
         }
@@ -208,6 +233,8 @@ public static class Program
           --test             windowed, geen geluid, geen focus stelen, muis niet vangen
                              (eigen kopie config\UT2004.test.ini; de echte ini blijft zoals hij is)
           --windowed         start in een venster
+          --vfs-exe <pad>    repack-exe met vanilla-index (VFS-modus; vanilla wordt niet uitgepakt)
+          --vfs-dll <pad>    ut2004vfs.dll die in het game-proces geladen wordt (VFS-modus)
           --dry-run          bouw de ini's, toon de commandoregel en stop
           --version          toon het versienummer
         """);

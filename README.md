@@ -20,6 +20,8 @@ Gebruik: `UT2004Online.exe [opties] [-- extra game-argumenten]`
 | `--dry-run` | Toon de commandoregel en stop zonder de game te starten. |
 | `--no-steam` | Geen Steam (ook via `UT2004ONLINE_STEAM=off`). LAN en internet werken gewoon. |
 | `--steam-check` | Controleer `steam_api64.dll` (exports). Initialiseert Steam alleen als de Steam-client al draait; start Steam nooit zelf. |
+| `--vfs-exe <pad>` | Repack-exe met de vanilla-index (VFS-modus: vanilla wordt niet uitgepakt). |
+| `--vfs-dll <pad>` | `ut2004vfs.dll` die in het game-proces geladen wordt (VFS-modus). |
 | `--version` | Toon het versienummer (`vX.Y.Z-dev+hash` bij niet-release builds). |
 
 De game krijgt `-ini=`, `-userini=` en `-log=` naar de state-map. Bij de eerste start worden `UT2004.ini` en `User.ini` uit
@@ -58,7 +60,18 @@ Lobbies van een andere modversie staan er grijs in en zijn niet te joinen.
 Draait Steam bij de eerste start en staat de naam in `User.ini` (`[DefaultPlayer] Name=`) nog op `Player` (of leeg), dan neemt de launcher de Steam-naam over
 (alleen ASCII, max. 20 tekens, geen `? " % \ [ ] =` e.d.). Een naam die je zelf koos blijft altijd staan.
 
-## Release-indeling (v0.2.0)
+## VFS voor de repack (v0.3.0)
+
+De privé-repack pakt vanilla niet meer uit. De `.bin`-delen bevatten de bestanden ruw (ongcomprimeerd);
+`vfs\ut2004vfs.dll` (eigen code, x64) wordt door de launcher in het game-proces geladen (`--vfs-exe` +
+`--vfs-dll`) en bedient via IAT-hooks in `UT2004.exe`, `Core.dll` en `Engine.dll` alle bestands-I/O
+rechtstreeks uit de `.bins`. Mod-bestanden gaan vóór vanilla; writes en state gaan naar
+`Documenten\My Games\Unreal Tournament 2004\`. De repack-stub pakt alleen de loader-subset
+(`System\*.exe`, `System\*.dll`, `Default.ini`, `DefUser.ini`) uit naar `%TEMP%\UT2004-online`.
+
+De game is OldUnreal 3374 (64-bit); de DLL wordt daarom als x64 gebouwd (`tools\build-vfs.ps1`).
+
+## Release-indeling (v0.3.0)
 
 Assets van een GitHub-release: `unreal-tournament-2004-online-<versie>.zip`, `UT2004Online.exe` (los, voor zelf-update van de launcher), `twofly.json` en `checksums.txt` (SHA-256 per asset, formaat `<hash>  <bestand>`).
 
@@ -67,6 +80,7 @@ De zip wordt uitgepakt in de **mod-map** (de map boven `launcher\`; in TwoFly-mo
 ```
 launcher\steam_api64.dll      (Valve, onveranderd; bij een update tijdens gebruik: oude wordt .old, identieke wordt overgeslagen)
 launcher\UT2004Online.exe     (entry in twofly.json; bij zelf-update wordt de lopende exe overgeslagen en via het losse asset vervangen)
+vfs\ut2004vfs.dll             (VFS voor de repack: leest vanilla rechtstreeks uit de .bins; x64, eigen code)
 System\UT2004Online.u         (UnrealScript-package met het versielabel in het hoofdmenu)
 config\UT2004.ini.template, config\User.ini.template, config\README.md
 twofly.json, README.md, LICENSE, THIRD-PARTY-NOTICES.md

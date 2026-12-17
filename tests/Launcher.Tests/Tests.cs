@@ -93,6 +93,16 @@ public class StateTests
         Assert.Equal("DM-Rankin?Game=XGame.xDeathMatch", a[0]); // URL moet het eerste token zijn
         Assert.Equal(["-foo", "-bar"], a.TakeLast(2));
     }
+
+    [Fact]
+    public void VfsOptionsAreConsumed()
+    {
+        var o = Options.Parse(["--vfs-exe", @"C:\x\Unreal Tournament 2004.exe", "--vfs-dll", @"C:\m\vfs\ut2004vfs.dll", "--windowed", "-foo"]);
+        Assert.Equal(@"C:\x\Unreal Tournament 2004.exe", o.VfsExe);
+        Assert.Equal(@"C:\m\vfs\ut2004vfs.dll", o.VfsDll);
+        Assert.True(o.Windowed);
+        Assert.Equal(["-foo"], o.PassThrough);
+    }
 }
 
 public class FakeHandler : HttpMessageHandler

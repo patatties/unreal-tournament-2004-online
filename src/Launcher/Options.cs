@@ -2,7 +2,7 @@ namespace UT2004Online;
 
 public sealed class Options
 {
-    public string? GameDir, GameExe, ModDir, StateDir;
+    public string? GameDir, GameExe, ModDir, StateDir, VfsExe, VfsDll;
     public bool Test, Windowed, DryRun, NoUpdate, NoSteam, SteamCheck, ShowVersion, Help;
     public List<string> PassThrough { get; } = new();
 
@@ -24,6 +24,8 @@ public sealed class Options
                 case "--game-exe": o.GameExe = Next(); break;
                 case "--mod-dir": o.ModDir = Next(); break;
                 case "--state-dir": o.StateDir = Next(); break; // alleen voor tests
+                case "--vfs-exe": o.VfsExe = Next(); break;
+                case "--vfs-dll": o.VfsDll = Next(); break;
                 case "--test": o.Test = true; o.Windowed = true; break;
                 case "--windowed": o.Windowed = true; break;
                 case "--dry-run": o.DryRun = true; break;
