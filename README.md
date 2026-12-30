@@ -101,6 +101,12 @@ Spacewar. "Join game" in de vriendenlijst werkt dus als de game al draait, en an
 Draait Steam bij de eerste start en staat de naam in `User.ini` (`[DefaultPlayer] Name=`) nog op `Player` (of leeg), dan neemt de launcher de Steam-naam over
 (alleen ASCII, max. 20 tekens, geen `? " % \ [ ] =` e.d.). Een naam die je zelf koos blijft altijd staan.
 
+## v0.3.4: ondertekend
+
+Onze eigen programma's zijn ondertekend (`tools\make-release.ps1` doet dat vóór het inpakken en stopt zonder geldige handtekening). Achter of in een ondertekende exe mag niets meer geschreven worden. De exe van de repack is daarom het release-asset `ut2004-repack-stub-<versie>.exe`, byte voor byte; het mod-deel staat in `Unreal Tournament 2004.dat` ernaast. Een update vervangt beide samen.
+
+Een bestaande kopie krijgt die vorm vanzelf. De updater van v0.3.2 en v0.3.3 zet alles nog in de exe, en 0.3.3 verandert daarbij de versie van de stub. De eerste start daarna zet de uitgebrachte stub terug (die staat nog in de downloadmap van de update, dus zonder internet) en verplaatst de rest naar de `.dat`. Kan dat niet, bijvoorbeeld in een alleen-lezen map, dan start de game vanuit de exe zoals hij is.
+
 ## v0.3.3: repack-stub als release-asset
 
 De privé-repack krijgt zijn stub nu als apart release-asset (`ut2004-repack-stub-<versie>.exe`, met icoon en juiste `FileVersion`/`ProductVersion`). De stub controleert dat asset (MZ + PE, x64, geen volledige repack) voordat hij hem inzet en werkt bij een mod-only update de PE-versie van de eigen stub bij naar de nieuwe modversie. De vanilla-`.bins` blijven onaangeroerd.
