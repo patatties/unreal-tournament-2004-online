@@ -36,7 +36,7 @@ Fouten verschijnen in een meldingvenster en in `logs\launcher.log`. Er komt geen
 De game krijgt `-ini=`, `-userini=` en `-log=` naar de state-map. Bij de eerste start worden `UT2004.ini` en `User.ini` uit
 `<mod>\config\` gekopieerd (als ze bestaan). Argumenten na `--` gaan ongewijzigd naar de game.
 
-Updates: bij het starten wordt de laatste release opgevraagd (timeout 3 s). Is die nieuwer, dan worden `unreal-tournament-2004-online-<versie>.zip`
+Updates: bij het starten wordt de laatste release opgevraagd: eerst bij de ondertekende updatelijst op Cloudflare (`UpdateList.cs`), dan bij GitHub (samen hooguit ongeveer 9 s wachten op stille of trage servers). Is die nieuwer, dan worden `unreal-tournament-2004-online-<versie>.zip`
 en `UT2004Online.exe` gedownload, gecontroleerd tegen `checksums.txt` (SHA-256) en toegepast; de lopende exe wordt eerst hernoemd naar `.old`.
 Is de installatiemap niet beschrijfbaar, dan wordt de mod uitgepakt in `cache\mod\<versie>\`. Offline of geen release: gewoon doorstarten.
 
@@ -104,6 +104,8 @@ Draait Steam bij de eerste start en staat de naam in `User.ini` (`[DefaultPlayer
 ## v0.3.4: ondertekend
 
 Onze eigen programma's zijn ondertekend (`tools\make-release.ps1` doet dat vóór het inpakken en stopt zonder geldige handtekening). Achter of in een ondertekende exe mag niets meer geschreven worden. De exe van de repack is daarom het release-asset `ut2004-repack-stub-<versie>.exe`, byte voor byte; het mod-deel staat in `Unreal Tournament 2004.dat` ernaast. Een update vervangt beide samen.
+
+Zet een release direct na `gh release create`, nooit ervoor, ook op de updatelijst: `python C:\DEV\GamesDev\_tools\r2\updates.py publish unreal-tournament-2004-online`.
 
 Een bestaande kopie krijgt die vorm vanzelf. De updater van v0.3.2 en v0.3.3 zet alles nog in de exe, en 0.3.3 verandert daarbij de versie van de stub. De eerste start daarna zet de uitgebrachte stub terug (die staat nog in de downloadmap van de update, dus zonder internet) en verplaatst de rest naar de `.dat`. Kan dat niet, bijvoorbeeld in een alleen-lezen map, dan start de game vanuit de exe zoals hij is.
 

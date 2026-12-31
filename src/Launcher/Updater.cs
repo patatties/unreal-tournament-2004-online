@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using UpdateSource;
 
 namespace UT2004Online;
 
@@ -17,12 +18,12 @@ public sealed class Updater
     private readonly Log _log;
     private readonly string _apiBase;
     private readonly bool _allowInsecure;
-    public TimeSpan ApiTimeout { get; set; } = TimeSpan.FromSeconds(3);
-    public TimeSpan DownloadTimeout { get; set; } = TimeSpan.FromMinutes(10);
+    private readonly string? _cache;
 
-    public Updater(HttpClient http, Log log, string? apiBaseOverride = null)
+    /// <summary>cache: de cachemap van de game, waar de updatelijst bewaard wordt; zonder die map alleen GitHub.</summary>
+    public Updater(HttpClient http, Log log, string? apiBaseOverride = null, string? cache = null)
     {
-        _http = http; _log = log;
+        _http = http; _log = log; _cache = cache;
         _allowInsecure = !string.IsNullOrWhiteSpace(apiBaseOverride);
         _apiBase = (apiBaseOverride ?? "https://api.github.com").TrimEnd('/');
         if (!_http.DefaultRequestHeaders.UserAgent.Any())
@@ -32,19 +33,19 @@ public sealed class Updater
 
     public static string ModZipName(SemVer v) => $"unreal-tournament-2004-online-{v}.zip";
 
-    /// <summary>Vraagt de laatste release op. Null bij offline, 404, timeout of ongeldige data (nooit een exception).</summary>
+    private void Note(string m) => _log.Info($"Update: {m}");
+
+    /// <summary>Vraagt de laatste release op: eerst de ondertekende updatelijst, dan GitHub. Null bij offline, 404, timeout of ongeldige data (nooit een exception).</summary>
     public async Task<ReleaseInfo?> GetLatestAsync()
     {
         try
         {
-            using var cts = new CancellationTokenSource(ApiTimeout);
-            using var resp = await _http.GetAsync($"{_apiBase}/repos/{Repo}/releases/latest", cts.Token);
-            if (!resp.IsSuccessStatusCode)
+            var json = await UpdateList.LatestAsync(_http, _cache ?? "", $"{_apiBase}/repos/{Repo}/releases/latest", _allowInsecure || _cache == null, Note);
+            if (json == null)
             {
-                _log.Info($"Update-check: HTTP {(int)resp.StatusCode} (geen release of niet bereikbaar), doorgaan met huidige versie.");
+                _log.Info("Update-check: geen release of niet bereikbaar, doorgaan met huidige versie.");
                 return null;
             }
-            var json = await resp.Content.ReadAsStringAsync(cts.Token);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             var tag = root.GetProperty("tag_name").GetString() ?? "";
@@ -107,11 +108,9 @@ public sealed class Updater
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) { _log.Error("Ongeldige download-URL."); return false; }
         if (!_allowInsecure && u.Scheme != Uri.UriSchemeHttps) { _log.Error($"Download geweigerd (geen https): {u.Host}"); return false; }
-        using var cts = new CancellationTokenSource(DownloadTimeout);
-        using var resp = await _http.GetAsync(u, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        if (!resp.IsSuccessStatusCode) { _log.Error($"Download mislukt ({(int)resp.StatusCode}): {Path.GetFileName(dest)}"); return false; }
-        await using var fs = File.Create(dest);
-        await resp.Content.CopyToAsync(fs, cts.Token);
+        var data = await UpdateList.FileAsync(_http, url, 256 << 20, Path.GetFileName(dest) == "checksums.txt", Note);
+        if (data == null) { _log.Error($"Download mislukt: {Path.GetFileName(dest)}"); return false; }
+        await File.WriteAllBytesAsync(dest, data);
         return true;
     }
 

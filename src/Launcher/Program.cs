@@ -208,7 +208,7 @@ public static class Program
     private static async Task<int?> TryUpdateAsync(Options o, StateDirs state, Log log, string exePath, string modRoot, LauncherConfig cfg, string[] args)
     {
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        var upd = new Updater(http, log, Environment.GetEnvironmentVariable("UT2004ONLINE_API_BASE"));
+        var upd = new Updater(http, log, Environment.GetEnvironmentVariable("UT2004ONLINE_API_BASE"), state.Cache);
         var rel = await upd.GetLatestAsync();
         if (rel == null) return null;
 
