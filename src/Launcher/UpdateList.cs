@@ -30,7 +30,11 @@ internal static class UpdateList
     private static string Env(string n) => Environment.GetEnvironmentVariable(n) ?? "";
     private static bool Local(string u) => u.StartsWith("http://127.0.0.1:", StringComparison.Ordinal);
     /// <summary>Tests: a list at http://127.0.0.1:&lt;port&gt;/.../ with the key in COD2O_TEST_UPDATES_KEY.</summary>
+#if UPDATE_LIST_TESTS
     public static string TestAddress { get { var t = Env("COD2O_TEST_UPDATES"); return Local(t) && t.EndsWith('/') ? t : ""; } }
+#else
+    public static string TestAddress => "";
+#endif
 
     /// <summary>The latest release in the form of GitHub's API, or null. testFeed: api is a test address, so without a test list there is no list.</summary>
     public static async Task<string?> LatestAsync(HttpClient http, string cache, string api, bool testFeed, Action<string> log)
