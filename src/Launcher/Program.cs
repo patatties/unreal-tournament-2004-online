@@ -125,6 +125,22 @@ public static class Program
             }
             catch (Exception e) { log.Warn($"Test-ini niet gemaakt: {e.Message}"); }
         }
+        // --no-steam only disables our sidecar. The game also has its own public uplink.
+        // Never start a LAN listen match with the player's public settings, even on an IO failure.
+        var url = o.PassThrough.FirstOrDefault(x => x.Length > 0 && x[0] != '-');
+        var options = url?.Split('?').Skip(1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (o.NoSteam && options != null && options.Contains("Listen") && options.Contains("LAN"))
+        {
+            var lan = IniDocument.Load(Path.Combine(state.Config, iniName));
+            foreach (var key in new[] { "DoUplink", "UplinkToGamespy", "SendStats" })
+                lan.Set("IpDrv.MasterServerUplink", key, "False");
+            // MasterServerLauncher still needs one entry to provide LAN queries.
+            lan.Set("IpDrv.MasterServerLink", "MasterServerList", "(Address=\"127.0.0.1\",Port=28902,Group=1)");
+            lan.Set("UWeb.WebServer", "bEnabled", "False");
+            if (options.Contains("TwoFlyParty")) lan.Set("Engine.AccessControl", "GamePassword", "");
+            iniName = "UT2004.lan.ini";
+            lan.Save(Path.Combine(state.Config, iniName));
+        }
         var gameArgs = GameLocator.BuildArgs(o, state, iniName: iniName);
 
         // VFS (repack): vanilla-bestanden worden rechtstreeks uit de .bins gelezen door ut2004vfs.dll in het game-proces.

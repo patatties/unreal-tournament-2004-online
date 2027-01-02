@@ -78,6 +78,16 @@ De game start daarna in het hoofdmenu, zonder te joinen. De melding sluit na 30 
 Bij een zelf-update gaat de opdracht gewoon mee naar de nieuwe launcher. Steam kan de launcher niet zelf met `+connect_lobby` starten: AppID 480 is
 Spacewar. "Join game" in de vriendenlijst werkt dus als de game al draait, en anders via TwoFly of deze opdrachtregel.
 
+### LAN via TwoFly (v0.3.6)
+
+`UT2004Online.exe --no-steam -- DM-Rankin?Game=XGame.xDeathMatch?MaxPlayers=8?Listen?LAN?MinPlayers=4?TimeLimit=15?GoalScore=25`
+
+De kaart-URL komt vooraan in de opdracht aan de game. `--no-steam` met `?Listen?LAN` gebruikt een aparte
+`UT2004.lan.ini` zonder openbare serverlijst, statistieken of webbeheer. `?TwoFlyParty` laat alleen voor deze
+start ook het opgeslagen spelwachtwoord weg. Bij een schrijffout start de server niet. `MinPlayers` vult met
+bots tot dit aantal spelers inclusief mensen. `Difficulty` (0–7), `WeaponStay`, `BalanceTeams` en
+`FriendlyFireScale` (0–1) gaan rechtstreeks naar de bijpassende spelmodus. Het gewone Steam-menu blijft apart.
+
 ### Direct hosten: `--host`
 
 `UT2004Online.exe --host --map CTF-FaceClassic --max-players 8 --name "Vrijdagavond" --friends-only`
